@@ -4,6 +4,7 @@
 - Our own game in the style of the C64 classic *The Sentinel*: climb a tiled landscape by absorbing energy without being seen by the watchers. Own name, look and levels; mechanics only
 - After every prompt about the game, add a short summary of it to [PROMPTS.md](PROMPTS.md) (spelling fixed), with any assumptions made
 - After each change, save numbered screenshots in `screenshots/` with `node tools/shot.js <number>` (visible browser; borrows Playwright from `..\harrier-carrier-playwright-tests`; plays a few moves, prints page errors; the window stays open, add `--close` to shut it)
+- The moving-into-a-robot sound (`sounds/beam.wav`, v2) is a sparkling sci-fi shimmer made by `python tools/make-beam.py` (numpy; the same file as the phone version); the other sounds are still the Roblox game's
 - The harriercarrier.com pictures: `node tools/make-banner.js` saves them in `screenshots/banner/` as PNG
   - Home page: one half each for the Roblox and browser games (1272x900), side by side with a comic zigzag between them; the website keeps webp copies (1272 and 764 wide) in `assets/robot_boulder_tree_*_half*.webp`
   - Portfolio: a wide Roblox banner (2400x900); webp copies (2400 and 1440 wide) in `assets/robot_boulder_tree_banner*.webp`

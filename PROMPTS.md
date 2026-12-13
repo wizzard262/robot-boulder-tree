@@ -13,3 +13,9 @@ Each of Steve's prompts about the browser version, in short, and what was done.
 
 - Steve: cut the Robot Boulder Tree panel on harriercarrier.com in half with a comic-book zigzag down the middle, Roblox on one side and this browser game on the other; two different pictures, each looking a bit different; do the same for Railhead and Beachhead
 - Built: `tools/make-banner.js` makes the two half pictures (Roblox store art with a one-line title and "A GAME ON ROBLOX"; a staged daytime view from behind the Guardian with "PLAY IN YOUR BROWSER"); the website's split panels are in the HarrierCarrierWebsite repo
+
+## 3. The phone version's beaming sound here too (2026-12-13)
+
+- Steve: also put that sound (the phone version's new Star Trek-style transporter sound) in the computer game
+- Built (v2): `sounds/beam.wav` and `tools/make-beam.py` copied from the phone version: high chiming tones that sparkle on and off over a soft hiss, swelling, holding and fading (2.2 s)
+- Assumptions: only the sound changes; the phone version's button changes stay phone only
