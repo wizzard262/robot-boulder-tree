@@ -4,16 +4,28 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Robot Boulder Tree</title>
-<link rel="stylesheet" href="css/style.css?v=2">
+<link rel="stylesheet" href="css/style.css?v=3">
 </head>
 <body>
 <!-- the 3D view fills the window -->
 <div id="view"></div>
 
 <!-- the screen over the view -->
-<div id="energy"></div>
-<div id="message"></div>
-<div id="watched"></div>
+<!-- the player's energy as rows of little trees, then messages and the warning under them -->
+<div id="top-words">
+  <div id="energy" role="img"></div>
+  <div id="message"></div>
+  <div id="watched"></div>
+</div>
+<!-- one point of energy: a square trunk and three tiers of needles, lit on the left -->
+<template id="energy-tree">
+  <svg viewBox="5 2 22 28">
+    <rect x="14.5" y="24" width="3" height="6" fill="#6e4628"/>
+    <polygon points="16,12 5,25 16,25" fill="#288c40"/><polygon points="16,12 27,25 16,25" fill="#1c6832"/>
+    <polygon points="16,7 7,19 16,19" fill="#288c40"/><polygon points="16,7 25,19 16,19" fill="#1c6832"/>
+    <polygon points="16,2 9,13 16,13" fill="#288c40"/><polygon points="16,2 23,13 16,13" fill="#1c6832"/>
+  </svg>
+</template>
 <div id="banner"></div>
 <div id="help"></div>
 <div id="version"></div>
@@ -33,24 +45,27 @@
     <h1>ROBOT BOULDER TREE</h1>
     <p class="line">Climb. Absorb. Don't get seen.</p>
     <ul>
-      <li>You are a robot standing still. Climb to the <b>red target</b> on the highest square</li>
-      <li><b>Hold the left button</b> on a square's ground to absorb what stands on it (keep holding and sweep to the next square)</li>
+      <li>You are a robot standing still. Climb to the <b>red target</b> on the highest square. The <b>row of trees</b> at the top is your energy</li>
+      <li><b>Hold the left button</b> on a thing, or on its square, to absorb it while you can see its ground (keep holding and sweep to the next square)</li>
       <li><b>Right click</b> to make a tree (1), boulder (2) or robot (3), or to move into a robot you can see</li>
       <li>Push the pointer to a <b>screen edge</b> or use the <b>arrow keys</b> to turn. <b>P</b> pauses</li>
-      <li>Absorb the <b>Guardian</b> on the top square, build a robot there and move into it. Stay out of the hatched views</li>
+      <li>Absorb the <b>Guardian</b> on the top square, build a robot there and move into it</li>
+      <li><b>Hide</b> from the Guardian and the Sentries: stay out of the hatched views, or make one or more trees between you and them. They can't see through trees</li>
     </ul>
     <button id="play">PLAY</button>
   </div>
 </div>
 
 <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="js/landscape.js?v=2"></script>
-<script src="js/rules.js?v=2"></script>
-<script src="js/shapes.js?v=2"></script>
-<script src="js/geometry.js?v=2"></script>
-<script src="js/game.js?v=2"></script>
-<script src="js/models.js?v=2"></script>
-<script src="js/sound.js?v=2"></script>
-<script src="js/main.js?v=2"></script>
+<script src="js/landscape.js?v=3"></script>
+<script src="js/rules.js?v=3"></script>
+<script src="js/shapes.js?v=3"></script>
+<script src="js/geometry.js?v=3"></script>
+<script src="js/game.js?v=3"></script>
+<script src="js/sun-image.js?v=3"></script>
+<script src="js/models.js?v=3"></script>
+<script src="js/sound.js?v=3"></script>
+<script src="js/aim.js?v=3"></script>
+<script src="js/main.js?v=3"></script>
 </body>
 </html>

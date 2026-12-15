@@ -16,6 +16,7 @@
 
 - `node tests/rules.test.js` (energy, stacking, watchers' rules, levels, pause clock, saved progress, shapes)
 - `node tests/landscape.test.js` (landscape rules, and **every level checked against the Roblox game's own numbers** in `tests/fixtures/roblox-levels.json`: corner heights, target, sentries, trees; made by running the Roblox modules in Lune)
+- `node tests/aim.test.js` (a moved aim or a still one)
 - `node tests/game.test.js` (sight lines, absorbing, making, moving, the watchers draining, hatching, cover, turning, pause, winning, level picker)
 - Add words to run only matching tests: `node tests/game.test.js "absorb"`
 
@@ -31,8 +32,22 @@ Plain JavaScript, classic scripts loaded in order (no modules, no `fetch`), so i
 | `js/geometry.js` | World positions (same studs as Roblox: 8-stud squares, 4-stud steps, corner at 24,0,24) and **our own sight lines** (Roblox used its physics raycasts) |
 | `js/game.js` | Everything that happens, no drawing: stacks, absorbing, making, moving, watchers as a state machine on a game clock, levels, pause, saving. Events to the screen through `game.on` |
 | `js/models.js` | three.js drawing: landscape, things, hatching overlay, target, fireworks |
-| `js/sound.js` | The Roblox game's own WAV sounds in `sounds/` |
+| `js/aim.js` | Whether the player moved their aim, or the thing under it just changed shape |
+| `js/sun-image.js` | The sun's picture |
+| `js/sound.js` | The WAV sounds in `sounds/`: the Roblox game's own, plus the beam and win sounds made here |
 | `js/main.js` | The screen (port of `PlayerView.client.luau`): camera, reticle, menus, level picker, pause, input |
+
+## Rules changed on v3 (2026-12-15, the same in the phone and computer versions; Roblox still has the old ones)
+
+- Absorbing: point at a thing itself, or at its square's ground. Either way some of that ground must be in sight (`playerSeesGroundOf` tries 49 spots; the robot's, rock's or tree's own shape can hide some, never all from above). A still aim keeps absorbing the same square while the things on it change shape (`js/aim.js`); move the aim to sweep on
+- Moving into a robot: with the pointer on the robot it always works, however high its pile; from its square or rocks, any part of it in sight will do (`playerSeesRobot`)
+- The watchers needn't see the ground: any part of a rock or robot (the player's too) will do (`watcherSeesThing`: foot, middle or head). Whole-square cover still applies
+  - What he sees goes down to **one tree**, a point every 2 seconds, each point planted as a tree on a random empty square (`Guardian.wantsStack`)
+  - He takes only what he sees of a stack: a robot on a rock he can't see goes down to a tree on that rock, and the rock stays
+  - So hatching (ground he sees) doesn't show every danger: a robot's head can stick up into his view from a clear square
+- Energy shows as little trees at the top, 30 to a row, no number
+- Sounds: `sounds/win.wav` ("Dash", picked by Steve) is a power-up tune made by `python tools/make-win.py`, played with the fireworks; the buzz climbs an octave and a half over the last 10 energy (`Guardian.buzzPitch`). The sound tools share `tools/soundkit.py`
+- The sun is Swooping Simulator's Sun King picture (`js/sun-image.js`, a copy), low in the sky on the side the light comes from
 
 ## How it differs from the Roblox version
 

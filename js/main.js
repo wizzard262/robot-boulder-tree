@@ -2,8 +2,8 @@
 // looking out from its eyes.
 //   Move the mouse: the reticle follows it, and lights up the square or thing under it.
 //   Push the reticle to a screen edge (or use the arrow keys) to turn.
-//   Hold the left button on the ground: absorb what stands on that square, one point every 0.7 seconds,
-//   top down. Letting go stops it. Keep holding and sweep onto another square: that one is absorbed next.
+//   Hold the left button on a thing, or on its square's ground: absorb what stands on that square (some of its
+//   ground must be in sight), one point every 0.7 seconds, top down. Letting go stops it. Keep holding and sweep onto another square: that one is absorbed next.
 //   Right click: a menu. On a square or rock: make a tree, rock or robot. On a robot: move into it.
 //   P or the Pause button pauses; hiding the tab pauses too, and coming back carries on.
 //   Levels button: pick any level up to the highest reached (kept in the browser between visits).
@@ -33,7 +33,7 @@
   const DANGER = "#ff3232";
 
   // The help line along the bottom
-  const HELP_TEXT = "Hold left button on the ground: absorb (keep holding and sweep to the next square) · Right click: make, or move into a robot · Screen edges or arrow keys: turn · P: pause · Stay out of the hatched views";
+  const HELP_TEXT = "Hold left button on a thing or its square: absorb (keep holding and sweep to the next square) · Right click: make, or move into a robot · Screen edges or arrow keys: turn · P: pause · Stay out of the hatched views";
 
   // Names shown in the menu and messages
   const KIND_NAMES = { tree: "Tree", rock: "Rock", robot: "Robot", sentry: "Sentry", guardian: "Guardian" };
@@ -43,7 +43,8 @@
   // ---------------------------------------------------------------------------
 
   const $ = function (id) { return document.getElementById(id); };
-  const energyLabel = $("energy");
+  const energyRow = $("energy");
+  const energyTree = $("energy-tree");
   const messageLabel = $("message");
   const watchedLabel = $("watched");
   const bannerLabel = $("banner");
@@ -96,6 +97,10 @@
   squareMark.visible = false;
   scene.add(squareMark);
 
+  // The sun's face in the sky
+  const sunFace = Models.buildSun();
+  scene.add(sunFace);
+
   // The fireworks
   const fireworks = new Models.Fireworks(scene);
 
@@ -136,6 +141,9 @@
 
   // The square being absorbed while the button is held, whether the button is held, and the last square tried
   let absorbing = null;
+
+  // Where the player was aiming when the reticle was last on that square
+  let absorbingAim = null;
   let sweeping = false;
   let triedSquare = null;
 
@@ -150,9 +158,21 @@
   // Messages and banners
   // ---------------------------------------------------------------------------
 
-  // Shows the player's current energy
+  // Shows the player's energy as a row of little trees, one for each point (a full row starts another)
   function showEnergy() {
-    energyLabel.textContent = "ENERGY  " + game.player.energy;
+    const energy = game.player.energy;
+
+    // Grow a new tree for each point gained
+    while (energyRow.children.length < energy) energyRow.appendChild(energyTree.content.cloneNode(true));
+
+    // Take the last tree away for each point lost
+    while (energyRow.children.length > energy) energyRow.lastElementChild.remove();
+
+    // The number in words, for screen readers only
+    energyRow.setAttribute("aria-label", "Energy " + energy);
+
+    // A watcher draining the last of it buzzes higher and higher
+    Sound.setBuzzPitch(Rules.Guardian.buzzPitch(energy));
   }
 
   // Shows a short message, which fades after a moment
@@ -379,33 +399,50 @@
     game.stopAbsorb();
   }
 
-  // Starts absorbing the square under the reticle. Only the ground counts, not the things on it.
+  // Where the player is aiming now: which way the view faces and where the reticle is on the screen
+  function aimNow() {
+    return { yaw: yaw, tilt: tilt, x: mouse.x, y: mouse.y };
+  }
+
+  // Every frame while absorbing: stop once the player aims off the square. A thing shrinking or vanishing under a
+  // still reticle doesn't count, so a robot's head turning into a rock doesn't let go (or start on what's behind).
+  function keepAbsorbing(hit) {
+    if (!absorbing) return;
+
+    // Still on the square: remember this aim
+    if (sameSquare(squareOf(hit), absorbing)) {
+      absorbingAim = aimNow();
+      return;
+    }
+
+    // Off it: stop only if the player moved the aim
+    if (Aim.moved(absorbingAim, aimNow(), camera.fov, window.innerHeight)) stopAbsorbing();
+  }
+
+  // Starts absorbing the square under the reticle, pointing at its ground or at something standing on it.
   // quiet = don't show why it didn't work (while sweeping across squares)
   function absorbUnderReticle(quiet) {
     const hit = hitUnderReticle();
     if (!hit) {
-      if (!quiet) showMessage("Point at the ground");
-      return;
-    }
-    if (hit.thing) {
-      if (!quiet) showMessage("Point at the ground under it");
+      if (!quiet) showMessage("Point at the landscape");
       return;
     }
 
     // Remember this square, so a sweep doesn't ask about it again
     triedSquare = squareOf(hit);
-    const result = game.absorb({ tileX: hit.tileX, tileZ: hit.tileZ }, hit.point);
+    const pointedAt = hit.thing ? { thing: hit.thing } : { tileX: hit.tileX, tileZ: hit.tileZ };
+    const result = game.absorb(pointedAt, hit.point);
     if (!result.ok) {
       if (!quiet && result.reason) showMessage(result.reason);
       return;
     }
     absorbing = squareOf(hit);
+    absorbingAim = aimNow();
   }
 
-  // While the button is held: once the reticle is on the ground of a new square, absorb that one too
+  // While the button is held: once the reticle is on a new square (or something on it), absorb that one too
   function sweepOntoNewSquare(hit) {
     if (!sweeping || absorbing || game.player.dead) return;
-    if (!hit || hit.thing) return;
     const square = squareOf(hit);
     if (!square || sameSquare(square, triedSquare)) return;
     absorbUnderReticle(true);
@@ -487,7 +524,7 @@
 
     // The menu's choices
     const targetOf = thing ? { thing: thing } : { tileX: hit.tileX, tileZ: hit.tileZ };
-    if (offerMove) addMenuButton(menuBox, "Move into robot", true, function () { report(game.transfer(thing)); });
+    if (offerMove) addMenuButton(menuBox, "Move into robot", true, function () { report(game.transfer(thing, true)); });
     if (offerMake) {
       for (const makeKind of Rules.Energy.MAKEABLE) {
         const cost = Rules.Energy.valueOf(makeKind);
@@ -600,6 +637,7 @@
     if (game.player && game.player.eye) {
       camera.position.set(game.player.eye.x, game.player.eye.y, game.player.eye.z);
       camera.rotation.set(tilt, yaw, 0);
+      Models.placeSun(sunFace, game.player.eye);
     }
 
     // The reticle follows the mouse (and stays on the menu's target while the menu is open)
@@ -613,8 +651,8 @@
       const hit = hitUnderReticle();
       showPointedAt(hit);
 
-      // Absorbing stops as soon as the reticle leaves the square; still holding, the next square is absorbed
-      if (absorbing && !sameSquare(squareOf(hit), absorbing)) stopAbsorbing();
+      // Absorbing stops as soon as the player aims off the square; still holding, the next square is absorbed
+      keepAbsorbing(hit);
       sweepOntoNewSquare(hit);
     }
 

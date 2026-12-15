@@ -7,7 +7,7 @@
   // Version: shown small in the bottom-right corner. Add 1 with every change that goes live.
   // ---------------------------------------------------------------------------
   const Version = {
-    NUMBER: 2,
+    NUMBER: 3,
     label: function () {
       return "v" + Version.NUMBER;
     },
@@ -179,9 +179,6 @@
   // Things worth this much or less are left alone (trees)
   Guardian.LEAVES_WORTH = 1;
 
-  // How far (in studs) above its square's ground a thing's foot must be to count as up on rocks
-  Guardian.UP_ON_ROCKS_STUDS = 0.5;
-
   // A little slack for rounding, so a thing exactly on the edge of his view counts as in it
   const SLACK = 1e-9;
 
@@ -258,9 +255,26 @@
     return kind === "tree" || kind === "rock" || kind === "robot";
   };
 
-  // True if a thing stands up on rocks rather than on its square's ground
-  Guardian.isUpOnRocks = function (footY, groundY) {
-    return footY - groundY >= Guardian.UP_ON_ROCKS_STUDS;
+  // The player's last points of energy, over which the buzz of being drained climbs, and how far it climbs in octaves
+  Guardian.URGENT_ENERGY = 10;
+  Guardian.URGENT_OCTAVES = 1.5;
+
+  // How high the buzz sounds at this much energy: 1 (as recorded) with more than the last 10 points left,
+  // then an even step higher for each point lost, so it sounds more and more urgent
+  Guardian.buzzPitch = function (energy) {
+    const lost = Math.max(0, Guardian.URGENT_ENERGY - Math.max(0, energy));
+    const octaves = Guardian.URGENT_OCTAVES * lost / Guardian.URGENT_ENERGY;
+    return Math.pow(2, octaves);
+  };
+
+  // True if a watcher has something to drain on a square: kinds = its stack, bottom to top; lowestSeen = the place
+  // (0 = the bottom) of the lowest thing he can see. He takes points off the top until one tree is left standing
+  // where that lowest thing was: so a tree on top still has to go while he can see a rock under it.
+  Guardian.wantsStack = function (kinds, lowestSeen) {
+    const topPlace = kinds.length - 1;
+    if (topPlace < 0) return false;
+    if (topPlace > lowestSeen) return true;
+    return Guardian.wantsToDrain(Energy.valueOf(kinds[topPlace]));
   };
 
   // Picks one item from a list at random (nextRandom gives 0 to 1); null for an empty list

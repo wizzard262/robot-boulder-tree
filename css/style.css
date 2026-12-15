@@ -14,21 +14,27 @@ html, body {
 body.pointer #view { cursor: default; }
 
 /* Text with a dark outline, so it reads over any background */
-#energy, #message, #watched, #banner, #help, #version, #pause-cover {
+#top-words, #banner, #help, #version, #pause-cover {
   position: fixed;
   font-weight: 800;
   text-align: center;
   text-shadow: -1px -1px 0 #000, 1px -1px 0 #000, -1px 1px 0 #000, 1px 1px 0 #000, 0 0 4px rgba(0,0,0,0.6);
   pointer-events: none;
 }
-#energy { top: 40px; left: 0; right: 0; font-size: 32px; }
-#message { top: 84px; left: 0; right: 0; font-size: 20px; color: #ff6e5a; transition: opacity 0.5s; }
-#watched { top: 112px; left: 0; right: 0; font-size: 26px; color: #ff3232; }
+#top-words { top: 12px; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+#message { font-size: 20px; color: #ff6e5a; transition: opacity 0.5s; }
+#watched { font-size: 26px; color: #ff3232; }
 #watched.on { animation: pulse 1s steps(1) infinite; }
 @keyframes pulse { 50% { opacity: 0.4; } }
 #banner { top: 30%; left: 0; right: 0; font-size: 48px; transition: opacity 1s; }
 #help { bottom: 12px; left: 220px; right: 70px; font-size: 14px; }
 #version { bottom: 6px; right: 8px; font-size: 12px; opacity: 0.7; }
+
+/* The player's energy: one little tree for each point, 30 to a row, then another row */
+#energy { --tree: 13px; display: flex; flex-wrap: wrap; justify-content: flex-start; box-sizing: content-box; max-width: calc(30 * (var(--tree) + 1px) + 0.5px); padding: 4px 6px; border-radius: 8px; background: rgba(215,232,250,0.75); }
+#energy:empty { visibility: hidden; }
+#energy svg { width: var(--tree); height: calc(var(--tree) * 1.27); margin: 0.5px; animation: grow 0.35s ease-out; }
+@keyframes grow { 0% { transform: scale(0.2); } 70% { transform: scale(1.25); } 100% { transform: scale(1); } }
 
 /* The reticle: a white cross with a dark edge */
 #reticle { position: fixed; width: 30px; height: 30px; margin: -15px 0 0 -15px; pointer-events: none; z-index: 10; }

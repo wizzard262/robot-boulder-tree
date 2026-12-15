@@ -19,3 +19,17 @@ Each of Steve's prompts about the browser version, in short, and what was done.
 - Steve: also put that sound (the phone version's new Star Trek-style transporter sound) in the computer game
 - Built (v2): `sounds/beam.wav` and `tools/make-beam.py` copied from the phone version: high chiming tones that sparkle on and off over a soft hiss, swelling, holding and fading (2.2 s)
 - Assumptions: only the sound changes; the phone version's button changes stay phone only
+
+## 4. The phone version's new features here too (2026-12-15)
+
+- Steve: copy all the phone version's new features (its v7) back to the computer version. They were:
+  - Steve: a trumpet fanfare at the end of a level. After hearing five fanfares he picked a short one, then wanted something that fits the game's sounds better; from retro power-ups he picked "Dash"
+  - Steve: absorb by putting the cursor on a thing, not only on the ground, as long as we can see the ground
+  - Steve: the Guardian needn't see the ground to absorb rocks or robots he can see. He takes everything he sees down to one tree, spreading the energy randomly over empty squares; a robot on a rock he can't see goes, the rock stays
+  - Steve: show energy as rows of small trees instead of a number (50 or more must fit)
+  - Steve: as the Guardian or a Sentry drains our last 10 energy, the sound must get higher, for urgency
+  - Steve: with the cursor on a robot on a high pile of boulders, we must be able to teleport in
+  - Steve: the same sun in the sky as in Swooping Simulator
+- Built (v3): all of the above
+- Assumptions: this version has no tutorial, so the tip about hiding behind trees is on the start card; the phone's button changes don't apply here
+- Assumptions: "robots it can see" includes the player's own robot; a seen robot on an unseen rock ends as a tree on that rock ("down to one tree"); the buzz climbs an octave and a half; the sun sits low so it's in view, on the side the light comes from; the fireworks are quieter so the tune stands out

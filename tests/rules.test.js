@@ -112,8 +112,17 @@ test("trees, rocks and robots block the watchers; watchers don't", function () {
   check(Guardian.blocksSight("tree") && Guardian.blocksSight("rock") && Guardian.blocksSight("robot"));
   check(!Guardian.blocksSight("guardian") && !Guardian.blocksSight("sentry"));
 });
-test("half a stud up counts as up on rocks", function () {
-  check(Guardian.isUpOnRocks(10.5, 10) && !Guardian.isUpOnRocks(10.2, 10));
+test("a watcher wants a stack while there's more than one tree left from the lowest thing he sees", function () {
+  check(Guardian.wantsStack(["robot"], 0) && Guardian.wantsStack(["rock"], 0), "a rock or robot");
+  check(!Guardian.wantsStack(["tree"], 0) && !Guardian.wantsStack([], 0), "one tree, or nothing");
+  check(Guardian.wantsStack(["rock", "tree"], 0), "a tree on a rock he sees");
+  check(!Guardian.wantsStack(["rock", "tree"], 1), "a tree on a rock he can't see");
+  check(Guardian.wantsStack(["rock", "robot"], 1), "a robot on a rock he can't see");
+});
+test("the buzz is steady above 10 energy, then climbs with each of the last 10 points lost", function () {
+  check(Guardian.buzzPitch(50) === 1 && Guardian.buzzPitch(10) === 1, "steady");
+  for (let energy = 10; energy > 0; energy--) check(Guardian.buzzPitch(energy - 1) > Guardian.buzzPitch(energy), "at " + energy);
+  check(near(Guardian.buzzPitch(0), Math.pow(2, 1.5)), "an octave and a half up at nothing");
 });
 test("pickOne picks from the list, and nothing from an empty one", function () {
   check(Guardian.pickOne(["a", "b", "c"], () => 0) === "a" && Guardian.pickOne(["a", "b", "c"], () => 1) === "c");
