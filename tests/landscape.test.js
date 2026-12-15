@@ -1,7 +1,7 @@
 // Tests for the landscape, including a check that every level is exactly the Roblox game's landscape.
 // Run: node tests/landscape.test.js
 // The Roblox numbers (tests/fixtures/roblox-levels.json) were made by running the Roblox game's own
-// Landscape, Levels and Scenery code in Lune: corner heights, the top square, the sentries' and trees' squares.
+// Landscape, Levels and Scenery code in Lune: corner heights, the top square, the guards' and trees' squares.
 const { test, check, finish } = require("./kit.js");
 const Landscape = require("../js/landscape.js");
 const { Levels, Scenery } = require("../js/rules.js");
@@ -74,7 +74,7 @@ test("flat tiles leaves out the skipped tile and every slope", function () {
 
 // Every level, against the Roblox game's own numbers
 Levels.LIST.forEach(function (level) {
-  test("level " + level.number + " is exactly the Roblox game's landscape, target, sentries and trees", function () {
+  test("level " + level.number + " is exactly the Roblox game's landscape, target, guards and trees", function () {
     const want = roblox[level.number - 1];
     const corners = Landscape.generate(SIZE + 1, level.maxHeight, level.seed);
     for (let x = 1; x <= SIZE + 1; x++) for (let z = 1; z <= SIZE + 1; z++) {
@@ -83,10 +83,10 @@ Levels.LIST.forEach(function (level) {
     const top = Landscape.findTopTile(corners, SIZE);
     check(top.x === want.target[0] && top.z === want.target[1] && top.height === want.target[2], "target " + JSON.stringify(top));
     const candidates = Landscape.flatTiles(corners, SIZE, top.x, top.z);
-    const sentries = Levels.sentrySquares(candidates, SIZE, top.x, top.z, level.sentries);
-    const wantSentries = Array.isArray(want.sentries) ? want.sentries : []; // Lune writes an empty list as {}
-    check(JSON.stringify(sentries.map(s => [s.x, s.z])) === JSON.stringify(wantSentries), "sentries");
-    const free = candidates.filter(t => !sentries.some(s => s.x === t.x && s.z === t.z));
+    const guards = Levels.guardSquares(candidates, SIZE, top.x, top.z, level.guards);
+    const wantGuards = Array.isArray(want.guards) ? want.guards : []; // Lune writes an empty list as {}
+    check(JSON.stringify(guards.map(s => [s.x, s.z])) === JSON.stringify(wantGuards), "guards");
+    const free = candidates.filter(t => !guards.some(s => s.x === t.x && s.z === t.z));
     const trees = Scenery.place(free, { tree: level.trees }, Landscape.makeRandom(level.seed + 1));
     check(JSON.stringify(trees.map(t => [t.x, t.z])) === JSON.stringify(want.trees), "trees");
   });

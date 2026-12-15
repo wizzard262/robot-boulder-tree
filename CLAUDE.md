@@ -15,7 +15,7 @@
 ## Tests
 
 - `node tests/rules.test.js` (energy, stacking, watchers' rules, levels, pause clock, saved progress, shapes)
-- `node tests/landscape.test.js` (landscape rules, and **every level checked against the Roblox game's own numbers** in `tests/fixtures/roblox-levels.json`: corner heights, target, sentries, trees; made by running the Roblox modules in Lune)
+- `node tests/landscape.test.js` (landscape rules, and **every level checked against the Roblox game's own numbers** in `tests/fixtures/roblox-levels.json`: corner heights, target, guards, trees; made by running the Roblox modules in Lune)
 - `node tests/aim.test.js` (a moved aim or a still one)
 - `node tests/game.test.js` (sight lines, absorbing, making, moving, the watchers draining, hatching, cover, turning, pause, winning, level picker)
 - Add words to run only matching tests: `node tests/game.test.js "absorb"`

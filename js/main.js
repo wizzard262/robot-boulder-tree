@@ -36,7 +36,7 @@
   const HELP_TEXT = "Hold left button on a thing or its square: absorb (keep holding and sweep to the next square) · Right click: make, or move into a robot · Screen edges or arrow keys: turn · P: pause · Stay out of the hatched views";
 
   // Names shown in the menu and messages
-  const KIND_NAMES = { tree: "Tree", rock: "Rock", robot: "Robot", sentry: "Sentry", guardian: "Guardian" };
+  const KIND_NAMES = { tree: "Tree", rock: "Rock", robot: "Robot", guard: "Guard", guardian: "Guardian" };
 
   // ---------------------------------------------------------------------------
   // The page

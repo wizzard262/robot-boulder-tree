@@ -7,7 +7,7 @@
   // Version: shown small in the bottom-right corner. Add 1 with every change that goes live.
   // ---------------------------------------------------------------------------
   const Version = {
-    NUMBER: 3,
+    NUMBER: 4,
     label: function () {
       return "v" + Version.NUMBER;
     },
@@ -21,8 +21,8 @@
   // Energy the player starts each level with
   Energy.START = 10;
 
-  // What each kind of thing is worth (the Guardian on the top square 5, a lesser sentry 4)
-  Energy.VALUES = { tree: 1, rock: 2, robot: 3, sentry: 4, guardian: 5 };
+  // What each kind of thing is worth (the Guardian on the top square 5, a lesser guard 4)
+  Energy.VALUES = { tree: 1, rock: 2, robot: 3, guard: 4, guardian: 5 };
 
   // The kinds the player can make, in menu order (never a watcher)
   Energy.MAKEABLE = ["tree", "rock", "robot"];
@@ -164,7 +164,7 @@
   };
 
   // ---------------------------------------------------------------------------
-  // Guardian: the rules for the watchers (the Guardian on the top square, and the lesser sentries)
+  // Guardian: the rules for the watchers (the Guardian on the top square, and the lesser guards)
   // ---------------------------------------------------------------------------
   const Guardian = {};
 
@@ -184,13 +184,13 @@
 
   // True if a kind of thing is a watcher
   Guardian.isWatcher = function (kind) {
-    return kind === "guardian" || kind === "sentry";
+    return kind === "guardian" || kind === "guard";
   };
 
-  // Who the player is told is watching: the Guardian if he's one of them, otherwise a sentry
+  // Who the player is told is watching: the Guardian if he's one of them, otherwise a guard
   Guardian.watcherName = function (kinds) {
     if (kinds.indexOf("guardian") !== -1) return "THE GUARDIAN";
-    return "A SENTRY";
+    return "A GUARD";
   };
 
   // Which way he looks for a facing, as x and z. Facing 0 looks along -Z, the way every model faces.
@@ -291,20 +291,20 @@
 
   // The levels, easiest first (the same seeds as the Roblox game, so the same landscapes)
   Levels.LIST = [
-    { number: 1, seed: 2026, maxHeight: 20, trees: 0.30, sentries: 0 },
-    { number: 2, seed: 1066, maxHeight: 21, trees: 0.27, sentries: 0 },
-    { number: 3, seed: 1815, maxHeight: 22, trees: 0.25, sentries: 1 },
-    { number: 4, seed: 1969, maxHeight: 23, trees: 0.23, sentries: 1 },
-    { number: 5, seed: 2112, maxHeight: 24, trees: 0.21, sentries: 2 },
-    { number: 6, seed: 8086, maxHeight: 25, trees: 0.19, sentries: 2 },
-    { number: 7, seed: 6502, maxHeight: 26, trees: 0.17, sentries: 3 },
-    { number: 8, seed: 1984, maxHeight: 28, trees: 0.15, sentries: 3 },
+    { number: 1, seed: 2026, maxHeight: 20, trees: 0.30, guards: 0 },
+    { number: 2, seed: 1066, maxHeight: 21, trees: 0.27, guards: 0 },
+    { number: 3, seed: 1815, maxHeight: 22, trees: 0.25, guards: 1 },
+    { number: 4, seed: 1969, maxHeight: 23, trees: 0.23, guards: 1 },
+    { number: 5, seed: 2112, maxHeight: 24, trees: 0.21, guards: 2 },
+    { number: 6, seed: 8086, maxHeight: 25, trees: 0.19, guards: 2 },
+    { number: 7, seed: 6502, maxHeight: 26, trees: 0.17, guards: 3 },
+    { number: 8, seed: 1984, maxHeight: 28, trees: 0.15, guards: 3 },
   ];
   Levels.COUNT = Levels.LIST.length;
 
-  // A sentry stands at least this many squares from the Guardian and every other sentry, and this far from the edge
-  Levels.SENTRY_APART = 6;
-  Levels.SENTRY_EDGE_MARGIN = 2;
+  // A guard stands at least this many squares from the Guardian and every other guard, and this far from the edge
+  Levels.GUARD_APART = 6;
+  Levels.GUARD_EDGE_MARGIN = 2;
 
   // The level with this number; an unknown number is a bug
   Levels.get = function (number) {
@@ -324,8 +324,8 @@
     return Math.max(Math.abs(ax - bx), Math.abs(az - bz));
   }
 
-  // Picks the sentries' squares: the highest flat squares, spread out, away from the Guardian and the edge
-  Levels.sentrySquares = function (flatTiles, tileCount, targetX, targetZ, count) {
+  // Picks the guards' squares: the highest flat squares, spread out, away from the Guardian and the edge
+  Levels.guardSquares = function (flatTiles, tileCount, targetX, targetZ, count) {
     // Highest first; as high as each other, nearest the corner first
     const order = flatTiles.slice().sort(function (a, b) {
       if (a.height !== b.height) return b.height - a.height;
@@ -338,22 +338,22 @@
     for (const tile of order) {
       if (picked.length >= count) break;
       const isTarget = tile.x === targetX && tile.z === targetZ;
-      const nearEdge = Scenery.isNearEdge(tile, tileCount, Levels.SENTRY_EDGE_MARGIN);
-      const farFromGuardian = squaresApart(tile.x, tile.z, targetX, targetZ) >= Levels.SENTRY_APART;
+      const nearEdge = Scenery.isNearEdge(tile, tileCount, Levels.GUARD_EDGE_MARGIN);
+      const farFromGuardian = squaresApart(tile.x, tile.z, targetX, targetZ) >= Levels.GUARD_APART;
       const farFromOthers = picked.every(function (other) {
-        return squaresApart(tile.x, tile.z, other.x, other.z) >= Levels.SENTRY_APART;
+        return squaresApart(tile.x, tile.z, other.x, other.z) >= Levels.GUARD_APART;
       });
       if (!isTarget && !nearEdge && farFromGuardian && farFromOthers) picked.push(tile);
     }
     return picked;
   };
 
-  // The words shown when a level starts, e.g. "LEVEL 3 OF 8: 1 SENTRY"
+  // The words shown when a level starts, e.g. "LEVEL 3 OF 8: 1 GUARD"
   Levels.title = function (number) {
     const level = Levels.get(number);
     const words = "LEVEL " + number + " OF " + Levels.COUNT;
-    if (level.sentries === 1) return words + ": 1 SENTRY";
-    if (level.sentries > 1) return words + ": " + level.sentries + " SENTRIES";
+    if (level.guards === 1) return words + ": 1 GUARD";
+    if (level.guards > 1) return words + ": " + level.guards + " GUARDS";
     return words;
   };
 

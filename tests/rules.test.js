@@ -10,9 +10,9 @@ test("the version shows as v and its number", function () {
 });
 
 // ---- Energy
-test("things are worth tree 1, rock 2, robot 3, sentry 4, Guardian 5", function () {
+test("things are worth tree 1, rock 2, robot 3, guard 4, Guardian 5", function () {
   check(Energy.valueOf("tree") === 1 && Energy.valueOf("rock") === 2 && Energy.valueOf("robot") === 3);
-  check(Energy.valueOf("sentry") === 4 && Energy.valueOf("guardian") === 5);
+  check(Energy.valueOf("guard") === 4 && Energy.valueOf("guardian") === 5);
 });
 test("an unknown kind is an error", function () {
   let threw = false;
@@ -29,7 +29,7 @@ test("making costs what the thing is worth, and needs enough energy", function (
 });
 test("players can make trees, rocks and robots but never a watcher", function () {
   check(Energy.canMake("tree") && Energy.canMake("rock") && Energy.canMake("robot"));
-  check(!Energy.canMake("guardian") && !Energy.canMake("sentry"));
+  check(!Energy.canMake("guardian") && !Energy.canMake("guard"));
 });
 test("each drained point adds one energy; absorbing a whole thing adds its worth", function () {
   check(Energy.afterDrainingOnePoint(4) === 5);
@@ -110,7 +110,7 @@ test("draining the player takes one point; the last absorbs them", function () {
 });
 test("trees, rocks and robots block the watchers; watchers don't", function () {
   check(Guardian.blocksSight("tree") && Guardian.blocksSight("rock") && Guardian.blocksSight("robot"));
-  check(!Guardian.blocksSight("guardian") && !Guardian.blocksSight("sentry"));
+  check(!Guardian.blocksSight("guardian") && !Guardian.blocksSight("guard"));
 });
 test("a watcher wants a stack while there's more than one tree left from the lowest thing he sees", function () {
   check(Guardian.wantsStack(["robot"], 0) && Guardian.wantsStack(["rock"], 0), "a rock or robot");
@@ -129,27 +129,27 @@ test("pickOne picks from the list, and nothing from an empty one", function () {
   check(Guardian.pickOne([], Math.random) === null);
 });
 test("the watcher named is the Guardian if he's one of them", function () {
-  check(Guardian.watcherName(["sentry", "guardian"]) === "THE GUARDIAN" && Guardian.watcherName(["sentry"]) === "A SENTRY");
+  check(Guardian.watcherName(["guard", "guardian"]) === "THE GUARDIAN" && Guardian.watcherName(["guard"]) === "A GUARD");
 });
 
 // ---- Levels
-test("eight levels, each taller with fewer trees; sentries 0, 0, 1, 1, 2, 2, 3, 3", function () {
+test("eight levels, each taller with fewer trees; guards 0, 0, 1, 1, 2, 2, 3, 3", function () {
   check(Levels.COUNT === 8);
   for (let n = 2; n <= 8; n++) check(Levels.get(n).maxHeight > Levels.get(n - 1).maxHeight && Levels.get(n).trees < Levels.get(n - 1).trees, "level " + n);
-  check(Levels.LIST.map(l => l.sentries).join(",") === "0,0,1,1,2,2,3,3");
+  check(Levels.LIST.map(l => l.guards).join(",") === "0,0,1,1,2,2,3,3");
 });
 test("the next level follows on, and there is none after the last", function () {
   check(Levels.nextAfter(1) === 2 && Levels.nextAfter(8) === null);
 });
-test("the level titles name the sentries", function () {
-  check(Levels.title(1) === "LEVEL 1 OF 8" && Levels.title(3) === "LEVEL 3 OF 8: 1 SENTRY" && Levels.title(8) === "LEVEL 8 OF 8: 3 SENTRIES");
+test("the level titles name the guards", function () {
+  check(Levels.title(1) === "LEVEL 1 OF 8" && Levels.title(3) === "LEVEL 3 OF 8: 1 GUARD" && Levels.title(8) === "LEVEL 8 OF 8: 3 GUARDS");
 });
-test("sentries take the highest squares that are spread out", function () {
+test("guards take the highest squares that are spread out", function () {
   const tiles = [
     { x: 10, z: 10, height: 9 }, { x: 12, z: 12, height: 8 }, { x: 20, z: 10, height: 7 },
     { x: 22, z: 12, height: 7 }, { x: 10, z: 20, height: 6 }, { x: 1, z: 25, height: 9 },
   ];
-  const picked = Levels.sentrySquares(tiles, 32, 10, 10, 3);
+  const picked = Levels.guardSquares(tiles, 32, 10, 10, 3);
   check(picked.length === 2 && picked[0].x === 20 && picked[1].z === 20, JSON.stringify(picked));
 });
 
