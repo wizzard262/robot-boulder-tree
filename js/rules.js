@@ -1,5 +1,5 @@
 // Rules: the game's plain-number rules, ported from the Roblox game's shared modules
-// (Energy, Scenery, Guardian, Levels, Pause, Progress, Version). No drawing, so the tests run them in Node.
+// (Energy, Scenery, Guardian, Levels, Tutorial, Pause, Progress, Version). No drawing, so the tests run them in Node.
 (function (root) {
   "use strict";
 
@@ -7,7 +7,7 @@
   // Version: shown small in the bottom-right corner. Add 1 with every change that goes live.
   // ---------------------------------------------------------------------------
   const Version = {
-    NUMBER: 4,
+    NUMBER: 18,
     label: function () {
       return "v" + Version.NUMBER;
     },
@@ -18,11 +18,12 @@
   // ---------------------------------------------------------------------------
   const Energy = {};
 
-  // Energy the player starts each level with
-  Energy.START = 10;
+  // Energy the player starts each level with (15 since 2026-12-18: with 10, some levels left no room for a single
+  // look from a watcher; tools/check-levels.js checks every level still has some to spare)
+  Energy.START = 15;
 
-  // What each kind of thing is worth (the Guardian on the top square 5, a lesser guard 4)
-  Energy.VALUES = { tree: 1, rock: 2, robot: 3, guard: 4, guardian: 5 };
+  // What each kind of thing is worth (every watcher 4 since 2026-12-19; the Guardian was 5)
+  Energy.VALUES = { tree: 1, rock: 2, robot: 3, guard: 4, guardian: 4 };
 
   // The kinds the player can make, in menu order (never a watcher)
   Energy.MAKEABLE = ["tree", "rock", "robot"];
@@ -187,12 +188,6 @@
     return kind === "guardian" || kind === "guard";
   };
 
-  // Who the player is told is watching: the Guardian if he's one of them, otherwise a guard
-  Guardian.watcherName = function (kinds) {
-    if (kinds.indexOf("guardian") !== -1) return "THE GUARDIAN";
-    return "A GUARD";
-  };
-
   // Which way he looks for a facing, as x and z. Facing 0 looks along -Z, the way every model faces.
   Guardian.lookDirection = function (facing) {
     return { x: -Math.sin(facing), z: -Math.cos(facing) };
@@ -237,10 +232,12 @@
     return worth > Guardian.LEAVES_WORTH;
   };
 
-  // True if it's time to turn: long enough facing this way, and nothing left in view worth draining
-  Guardian.shouldTurn = function (secondsSinceTurn, hasWork) {
+  // True if it's time to turn: long enough facing this way (turnSeconds, the level's own, or the usual 30),
+  // and nothing left in view worth draining
+  Guardian.shouldTurn = function (secondsSinceTurn, hasWork, turnSeconds) {
     if (hasWork) return false;
-    return secondsSinceTurn >= Guardian.TURN_SECONDS;
+    const wait = turnSeconds || Guardian.TURN_SECONDS;
+    return secondsSinceTurn >= wait;
   };
 
   // Drains one point from the player: their new energy, whether a point was taken, and whether they're absorbed
@@ -289,18 +286,77 @@
   // ---------------------------------------------------------------------------
   const Levels = {};
 
-  // The levels, easiest first (the same seeds as the Roblox game, so the same landscapes)
+  // The levels, easiest first. Level 1 is the tutorial: low hills, lots of trees, and the Guardian asleep
+  // (he never turns or drains), with steps shown on the screen. After it, each level is as high or higher,
+  // has as few or fewer trees, as many or more guards, and watchers that turn as often or more often.
+  // maxHeight: the tallest hill; trees: the share of flat squares with a tree; turnSeconds: how long each
+  // watcher faces one way before turning. Since 2026-12-18 (v11) every landscape gets ledges on its hillsides, and
+  // only levels 1, 8, 13 and 20 keep their old seeds: the others were picked by tools/step-check.js so every flat
+  // square as high as the start has a way up to the top needing no pile over 5 boulders (Steve: "it should not take
+  // more than 5 boulders to get the next step up"), with the climb from the start to the top growing from about 12
+  // to 25 steps.
+  // colours: which of Levels.COLOURS the landscape is drawn in: a shuffled mix, never the same twice in a row.
   Levels.LIST = [
-    { number: 1, seed: 2026, maxHeight: 20, trees: 0.30, guards: 0 },
-    { number: 2, seed: 1066, maxHeight: 21, trees: 0.27, guards: 0 },
-    { number: 3, seed: 1815, maxHeight: 22, trees: 0.25, guards: 1 },
-    { number: 4, seed: 1969, maxHeight: 23, trees: 0.23, guards: 1 },
-    { number: 5, seed: 2112, maxHeight: 24, trees: 0.21, guards: 2 },
-    { number: 6, seed: 8086, maxHeight: 25, trees: 0.19, guards: 2 },
-    { number: 7, seed: 6502, maxHeight: 26, trees: 0.17, guards: 3 },
-    { number: 8, seed: 1984, maxHeight: 28, trees: 0.15, guards: 3 },
+    { number: 1, seed: 1234, maxHeight: 14, trees: 0.35, guards: 0, turnSeconds: 30, colours: "original", tutorial: true },
+    { number: 2, seed: 2131, maxHeight: 20, trees: 0.30, guards: 0, turnSeconds: 30, colours: "glow" },
+    { number: 3, seed: 3020, maxHeight: 10, trees: 0.27, guards: 0, turnSeconds: 30, colours: "coral" },
+    { number: 4, seed: 4106, maxHeight: 12, trees: 0.26, guards: 0, turnSeconds: 28, colours: "glow" },
+    { number: 5, seed: 5106, maxHeight: 22, trees: 0.25, guards: 1, turnSeconds: 30, colours: "original" },
+    { number: 6, seed: 6126, maxHeight: 23, trees: 0.23, guards: 1, turnSeconds: 28, colours: "coral" },
+    { number: 7, seed: 7196, maxHeight: 23, trees: 0.22, guards: 1, turnSeconds: 26, colours: "original" },
+    { number: 8, seed: 2112, maxHeight: 24, trees: 0.21, guards: 2, turnSeconds: 28, colours: "glow" },
+    { number: 9, seed: 9163, maxHeight: 25, trees: 0.19, guards: 2, turnSeconds: 26, colours: "coral" },
+    { number: 10, seed: 10113, maxHeight: 25, trees: 0.19, guards: 2, turnSeconds: 25, colours: "original" },
+    { number: 11, seed: 11171, maxHeight: 26, trees: 0.17, guards: 3, turnSeconds: 26, colours: "glow" },
+    { number: 12, seed: 12165, maxHeight: 27, trees: 0.15, guards: 3, turnSeconds: 25, colours: "original" },
+    { number: 13, seed: 1805, maxHeight: 27, trees: 0.15, guards: 3, turnSeconds: 24, colours: "coral" },
+    { number: 14, seed: 14205, maxHeight: 28, trees: 0.15, guards: 3, turnSeconds: 23, colours: "original" },
+    { number: 15, seed: 15148, maxHeight: 28, trees: 0.14, guards: 4, turnSeconds: 24, colours: "coral" },
+    { number: 16, seed: 16161, maxHeight: 29, trees: 0.14, guards: 4, turnSeconds: 23, colours: "glow" },
+    { number: 17, seed: 17200, maxHeight: 29, trees: 0.13, guards: 4, turnSeconds: 22, colours: "original" },
+    { number: 18, seed: 18201, maxHeight: 30, trees: 0.13, guards: 4, turnSeconds: 21, colours: "coral" },
+    { number: 19, seed: 19114, maxHeight: 30, trees: 0.12, guards: 5, turnSeconds: 22, colours: "glow" },
+    { number: 20, seed: 2002, maxHeight: 30, trees: 0.12, guards: 5, turnSeconds: 21, colours: "original" },
+    { number: 21, seed: 21114, maxHeight: 31, trees: 0.11, guards: 5, turnSeconds: 20, colours: "glow" },
+    { number: 22, seed: 22199, maxHeight: 31, trees: 0.11, guards: 5, turnSeconds: 19, colours: "coral" },
+    { number: 23, seed: 23135, maxHeight: 32, trees: 0.10, guards: 6, turnSeconds: 19, colours: "original" },
+    { number: 24, seed: 24162, maxHeight: 32, trees: 0.10, guards: 6, turnSeconds: 18, colours: "coral" },
+    { number: 25, seed: 25169, maxHeight: 32, trees: 0.08, guards: 6, turnSeconds: 16, colours: "glow" },
+    { number: 26, shape: "central", seed: 26001, maxHeight: 32, trees: 0.08, guards: 6, turnSeconds: 16, colours: "original" },
+    { number: 27, shape: "valleys", seed: 27103, maxHeight: 32, trees: 0.08, guards: 6, turnSeconds: 16, colours: "coral" },
+    { number: 28, seed: 28093, maxHeight: 33, trees: 0.08, guards: 6, turnSeconds: 16, colours: "glow" },
+    { number: 29, shape: "pillars", seed: 29085, maxHeight: 33, trees: 0.08, guards: 6, turnSeconds: 16, colours: "coral" },
+    { number: 30, shape: "central", seed: 30014, maxHeight: 33, trees: 0.08, guards: 6, turnSeconds: 16, colours: "original" },
+    { number: 31, shape: "valleys", seed: 31307, maxHeight: 33, trees: 0.08, guards: 6, turnSeconds: 15, colours: "glow" },
+    { number: 32, seed: 32024, maxHeight: 33, trees: 0.08, guards: 6, turnSeconds: 15, colours: "original" },
+    { number: 33, shape: "pillars", seed: 33103, maxHeight: 34, trees: 0.07, guards: 6, turnSeconds: 15, colours: "coral" },
+    { number: 34, shape: "central", seed: 34072, maxHeight: 34, trees: 0.07, guards: 6, turnSeconds: 15, colours: "glow" },
+    { number: 35, shape: "valleys", seed: 35328, maxHeight: 34, trees: 0.07, guards: 6, turnSeconds: 15, colours: "original" },
+    { number: 36, seed: 36014, maxHeight: 34, trees: 0.07, guards: 6, turnSeconds: 15, colours: "coral" },
+    { number: 37, shape: "pillars", seed: 37004, maxHeight: 34, trees: 0.07, guards: 6, turnSeconds: 15, colours: "glow" },
+    { number: 38, shape: "central", seed: 38082, maxHeight: 34, trees: 0.07, guards: 6, turnSeconds: 15, colours: "coral" },
+    { number: 39, shape: "valleys", seed: 39459, maxHeight: 34, trees: 0.07, guards: 6, turnSeconds: 15, colours: "original" },
+    { number: 40, shape: "spiral", seed: 40014, maxHeight: 34, trees: 0.07, guards: 6, turnSeconds: 15, colours: "glow" },
+    { number: 41, shape: "pillars", seed: 41052, maxHeight: 35, trees: 0.07, guards: 7, turnSeconds: 14, colours: "coral" },
+    { number: 42, seed: 42467, maxHeight: 35, trees: 0.06, guards: 7, turnSeconds: 14, colours: "original" },
+    { number: 43, shape: "valleys", seed: 43060, maxHeight: 35, trees: 0.06, guards: 7, turnSeconds: 13, colours: "glow" },
+    { number: 44, shape: "central", seed: 44075, maxHeight: 35, trees: 0.06, guards: 7, turnSeconds: 13, colours: "original" },
+    { number: 45, shape: "pillars", seed: 45082, maxHeight: 35, trees: 0.06, guards: 7, turnSeconds: 13, colours: "coral" },
+    { number: 46, shape: "valleys", seed: 46204, maxHeight: 36, trees: 0.06, guards: 8, turnSeconds: 12, colours: "glow" },
+    { number: 47, seed: 47312, maxHeight: 36, trees: 0.05, guards: 8, turnSeconds: 12, colours: "coral" },
+    { number: 48, shape: "central", seed: 48051, maxHeight: 36, trees: 0.05, guards: 8, turnSeconds: 12, colours: "original" },
+    { number: 49, seed: 491566, maxHeight: 36, trees: 0.05, guards: 8, turnSeconds: 11, colours: "glow" },
+    { number: 50, shape: "valleys", seed: 50113, maxHeight: 36, trees: 0.05, guards: 8, turnSeconds: 11, colours: "coral" },
   ];
   Levels.COUNT = Levels.LIST.length;
+
+  // The sets of landscape colours (Steve picked these three from twelve, 2026-12-19): the two colours of the flat
+  // squares, the slopes facing the sun and the ones in shade, and the walls round the edge
+  Levels.COLOURS = {
+    original: { flatLight: 0xe2d65c, flatDark: 0x3a4aa8, slopeLit: 0xb05434, slopeShade: 0x28285c, edgeWall: 0x1e1e3c },
+    coral: { flatLight: 0xffa592, flatDark: 0x43c4bb, slopeLit: 0x2f8f9c, slopeShade: 0x214f6e, edgeWall: 0x153045 },
+    glow: { flatLight: 0x40e6cd, flatDark: 0x4a3399, slopeLit: 0xe0509c, slopeShade: 0x261a52, edgeWall: 0x140d30 },
+  };
 
   // A guard stands at least this many squares from the Guardian and every other guard, and this far from the edge
   Levels.GUARD_APART = 6;
@@ -324,7 +380,46 @@
     return Math.max(Math.abs(ax - bx), Math.abs(az - bz));
   }
 
-  // Picks the guards' squares: the highest flat squares, spread out, away from the Guardian and the edge
+  // How high each guard stands, in turn, as a share of the way from the lowest flat square to the top:
+  // some about halfway up, some higher (Steve, 2026-12-18: "put some lower, some are half the height up")
+  Levels.GUARD_HEIGHTS = [0.5, 0.8, 0.55, 0.7, 0.45, 0.85];
+
+  // True if a square is fine for a guard: not the top, away from the edge, the Guardian and the guards picked so far
+  function fitsGuard(tile, tileCount, targetX, targetZ, picked) {
+    const isTarget = tile.x === targetX && tile.z === targetZ;
+    const nearEdge = Scenery.isNearEdge(tile, tileCount, Levels.GUARD_EDGE_MARGIN);
+    const farFromGuardian = squaresApart(tile.x, tile.z, targetX, targetZ) >= Levels.GUARD_APART;
+    const farFromOthers = picked.every(function (other) {
+      return squaresApart(tile.x, tile.z, other.x, other.z) >= Levels.GUARD_APART;
+    });
+    return !isTarget && !nearEdge && farFromGuardian && farFromOthers;
+  }
+
+  // The phone version's guards' squares: each guard in turn on the free square nearest his share of the height
+  // (GUARD_HEIGHTS), spread out, away from the Guardian and the edge. topHeight = the top square's height
+  Levels.spreadGuardSquares = function (flatTiles, tileCount, targetX, targetZ, count, topHeight) {
+    const lowest = flatTiles.reduce(function (low, tile) { return Math.min(low, tile.height); }, topHeight);
+    const picked = [];
+
+    // For each guard: the wanted height, then the fitting square nearest it (nearest the corner if as near)
+    for (let n = 0; n < count; n++) {
+      const share = Levels.GUARD_HEIGHTS[n % Levels.GUARD_HEIGHTS.length];
+      const wanted = lowest + share * (topHeight - lowest);
+      let best = null;
+      for (const tile of flatTiles) {
+        if (!fitsGuard(tile, tileCount, targetX, targetZ, picked)) continue;
+        const off = Math.abs(tile.height - wanted);
+        const better = best === null || off < best.off || (off === best.off && (tile.x < best.tile.x || (tile.x === best.tile.x && tile.z < best.tile.z)));
+        if (better) best = { tile: tile, off: off };
+      }
+      if (best === null) break;
+      picked.push(best.tile);
+    }
+    return picked;
+  };
+
+  // Picks the guards' squares the Roblox game's way: the highest flat squares, spread out, away from the Guardian and
+  // the edge (kept so the tests can check the Roblox levels; the phone version uses spreadGuardSquares)
   Levels.guardSquares = function (flatTiles, tileCount, targetX, targetZ, count) {
     // Highest first; as high as each other, nearest the corner first
     const order = flatTiles.slice().sort(function (a, b) {
@@ -348,13 +443,114 @@
     return picked;
   };
 
-  // The words shown when a level starts, e.g. "LEVEL 3 OF 8: 1 GUARD"
+  // How many watchers a level has, in words, e.g. "1 watcher" or "4 watchers": the Guardian and every guard
+  // (on screen they are all just watchers, since 2026-12-19)
+  Levels.watcherCount = function (level) {
+    const count = 1 + level.guards;
+    const word = count === 1 ? " watcher" : " watchers";
+    return count + word;
+  };
+
+  // The words shown when a level starts, e.g. "LEVEL 5 OF 25: 2 WATCHERS", or "LEVEL 1 OF 25: TUTORIAL"
   Levels.title = function (number) {
     const level = Levels.get(number);
     const words = "LEVEL " + number + " OF " + Levels.COUNT;
-    if (level.guards === 1) return words + ": 1 GUARD";
-    if (level.guards > 1) return words + ": " + level.guards + " GUARDS";
+    if (level.tutorial) return words + ": TUTORIAL";
+    return words + ": " + Levels.watcherCount(level).toUpperCase();
+  };
+
+  // The words on a level's button in the level picker, e.g. "10: 3 watchers"; the tutorial says so after the count
+  Levels.listing = function (number) {
+    const level = Levels.get(number);
+    const twoDigits = number < 10 ? "0" + number : String(number);
+    const words = twoDigits + ": " + Levels.watcherCount(level);
+    if (level.tutorial) return words + " (tutorial)";
     return words;
+  };
+
+  // ---------------------------------------------------------------------------
+  // Tutorial: the steps shown on level 1, each ticked off when the player first does it, in any order.
+  // The step shown is the first one not yet done. Each has words for a mouse and for a phone.
+  // ---------------------------------------------------------------------------
+  const Tutorial = {};
+
+  Tutorial.STEPS = [
+    {
+      done: "looked",
+      mouse: "Look around: push the pointer to a screen edge, or use the arrow keys",
+      touch: "Look around: drag the landscape with one finger",
+    },
+    {
+      done: "absorbedTree",
+      mouse: "Point at a tree whose ground you can see and hold the left button until the tree is gone. It joins your energy, the row of trees at the top",
+      touch: "Turn until the cross is on a tree whose ground you can see, then hold ABSORB until the tree is gone. It joins your energy, the row of trees at the top",
+    },
+    {
+      done: "madeRobot",
+      mouse: "Right click a flat square higher up and pick Robot (costs 3)",
+      touch: "Put the cross on a flat square higher up and tap ROBOT (costs 3)",
+    },
+    {
+      done: "moved",
+      mouse: "Right click your new robot and pick Move into robot. You look out from up there now",
+      touch: "Put the cross on your new robot (or its square) and tap TELEPORT. You look out from up there now",
+    },
+    {
+      done: "madeTree",
+      mouse: "Watchers can't see through trees. Right click a flat square between you and the watcher on the top square and pick Tree (costs 1). Use one or more as a screen to hide behind when a watcher looks your way",
+      touch: "Watchers can't see through trees. Put the cross on a flat square between you and the watcher on the top square and tap TREE (costs 1). Use one or more as a screen to hide behind when a watcher looks your way",
+    },
+    {
+      done: "absorbedGuardian",
+      mouse: "To win a level you must destroy all the watchers. Here there is only one: climb until you can see him on the top square, by the red beam. Once you can see the ground he stands on, hold the left button on him until he is gone",
+      touch: "To win a level you must destroy all the watchers. Here there is only one: climb until you can see him on the top square, by the red beam. Once you can see the ground he stands on, put the cross on him and hold ABSORB until he is gone",
+    },
+    {
+      done: "won",
+      // On later levels every other watcher must be absorbed too before the top square wins (the tutorial has only one)
+      mouse: "With all the watchers gone, finish on the level's highest point: make a robot on the top square, where he stood, and move into it",
+      touch: "With all the watchers gone, finish on the level's highest point: tap ROBOT on the top square, where he stood, then TELEPORT into it",
+    },
+  ];
+  Tutorial.COUNT = Tutorial.STEPS.length;
+
+  // Shown under the step while the tutorial is on, and once it's finished
+  Tutorial.ASLEEP = "The watcher is asleep on this level";
+  Tutorial.WELL_DONE = "Well done! On every level, destroy all the watchers, then finish on the highest point. From now on they turn: if one sees you, he drains your energy. Stay out of the hatched views, or hide behind trees";
+
+  // A fresh tutorial: nothing done yet
+  Tutorial.start = function () {
+    return Tutorial.STEPS.map(function () { return false; });
+  };
+
+  // What a game event means for the tutorial, or null: a tree taken in, a robot or tree made by the player,
+  // moving into a robot, the Guardian taken in, winning. (Events from building the level don't count.)
+  Tutorial.happened = function (event) {
+    const kind = event.thing ? event.thing.kind : null;
+    if (event.type === "remove" && kind === "tree") return "absorbedTree";
+    if (event.type === "remove" && kind === "guardian") return "absorbedGuardian";
+    if (event.type === "made" && kind === "robot") return "madeRobot";
+    if (event.type === "made" && kind === "tree") return "madeTree";
+    if (event.type === "body") return "moved";
+    if (event.type === "win") return "won";
+    return null;
+  };
+
+  // Ticks off the step that something done finishes; true if that was news
+  Tutorial.mark = function (done, happened) {
+    const index = Tutorial.STEPS.findIndex(function (step) { return step.done === happened; });
+    if (index === -1 || done[index]) return false;
+    done[index] = true;
+
+    // Winning ends the tutorial, whatever was skipped on the way (you can win without hiding)
+    if (happened === "won") done.fill(true);
+    return true;
+  };
+
+  // The number (from 0) of the step to show: the first not yet done, or null once all are done
+  Tutorial.current = function (done) {
+    const index = done.indexOf(false);
+    return index === -1 ? null : index;
   };
 
   // ---------------------------------------------------------------------------
@@ -423,7 +619,7 @@
     return list;
   };
 
-  const Rules = { Version, Energy, Scenery, Guardian, Levels, Pause, Progress };
+  const Rules = { Version, Energy, Scenery, Guardian, Levels, Tutorial, Pause, Progress };
   if (typeof module !== "undefined" && module.exports) module.exports = Rules;
   else root.Rules = Rules;
 })(this);

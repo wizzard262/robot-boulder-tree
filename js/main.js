@@ -6,7 +6,12 @@
 //   ground must be in sight), one point every 0.7 seconds, top down. Letting go stops it. Keep holding and sweep onto another square: that one is absorbed next.
 //   Right click: a menu. On a square or rock: make a tree, rock or robot. On a robot: move into it.
 //   P or the Pause button pauses; hiding the tab pauses too, and coming back carries on.
-//   Levels button: pick any level up to the highest reached (kept in the browser between visits).
+//   Pause (top right), then Change level: pick any level up to the highest reached (kept in the browser between visits).
+// On a phone (a touch screen): drag the landscape to look round (held near a screen edge it keeps turning);
+//   the reticle stays in the middle. Hold ABSORB (bottom right) to absorb the square or thing under it (drag with
+//   another finger to sweep). TREE, ROCK, ROBOT and TELEPORT, picture buttons between the middle
+//   and ABSORB, act on the square under the reticle, greyed out when they can't.
+//   The phone's view is narrower than a computer's (far-off squares are bigger); two fingers pinch to zoom in further.
 (function () {
   "use strict";
 
@@ -35,8 +40,18 @@
   // The help line along the bottom
   const HELP_TEXT = "Hold left button on a thing or its square: absorb (keep holding and sweep to the next square) · Right click: make, or move into a robot · Screen edges or arrow keys: turn · P: pause · Stay out of the hatched views";
 
+  // The help line and the level picker's note on a phone
+  const HELP_TOUCH = "Drag: look round · Pinch: zoom · Hold ABSORB: absorb what's under the cross · TREE, ROCK, ROBOT, TELEPORT: on the square under the cross";
+  const PICKER_NOTE = "Click anywhere else to carry on";
+  const PICKER_NOTE_TOUCH = "Tap anywhere else to carry on";
+
+  // How far (radians) the player must turn for the tutorial's "look around" step, and how long the
+  // well-done words stay up on the level after the tutorial, in seconds
+  const TUTORIAL_LOOK = 20 * Math.PI / 180;
+  const WELL_DONE_TIME = 12;
+
   // Names shown in the menu and messages
-  const KIND_NAMES = { tree: "Tree", rock: "Rock", robot: "Robot", guard: "Guard", guardian: "Guardian" };
+  const KIND_NAMES = { tree: "Tree", rock: "Rock", robot: "Robot", guard: "Watcher", guardian: "Watcher" };
 
   // ---------------------------------------------------------------------------
   // The page
@@ -54,8 +69,10 @@
   const pickerBox = $("picker");
   const pauseCover = $("pause-cover");
   const pauseButton = $("pause-button");
+  const zoomLabel = $("zoom-label");
+  const transferButton = $("transfer-button");
+  const buildButtons = Array.prototype.slice.call(document.querySelectorAll("#build-bar .build[data-kind]"));
   $("version").textContent = Rules.Version.label();
-  helpLabel.textContent = HELP_TEXT;
 
   // ---------------------------------------------------------------------------
   // The 3D view
@@ -135,20 +152,44 @@
   // Arrow keys held down
   const keys = {};
 
+  // Phone controls: on for a touch screen, and whenever a finger touches; a real mouse moving turns them off.
+  // dragFinger is the finger turning the view: its id and where it was last.
+  // dragFinger also has armed: which screen edges it may keep turning from (see Touch.armEdges).
+  let touchMode = false;
+  let dragFinger = null;
+
+  // pinch is two fingers on the view zooming: each finger's id and place, and the gap and zoom when it began.
+  // zoom is how far a phone is zoomed in on top of its normal view (1 = not zoomed).
+  let pinch = null;
+  let zoom = 1;
+
+  // Level 1's tutorial: which steps are done (null on other levels), how far the player has turned so far,
+  // which way they last faced, whether the tutorial was just finished, and the timer that hides its last words
+  let tutorial = null;
+  let turnedSoFar = 0;
+  let lastYaw = 0;
+  let tutorialFinished = false;
+  let tutorialTimer = null;
+
   // The open menu (the right-click menu or the level picker), and what the right-click menu was opened on
   let menuOpen = null;
   let menuTarget = null;
 
-  // The square being absorbed while the button is held, whether the button is held, and the last square tried
+  // The square being absorbed while the button is held, where the player was aiming when the reticle was last on it,
+  // whether the button is held, and the last square tried
   let absorbing = null;
-
-  // Where the player was aiming when the reticle was last on that square
   let absorbingAim = null;
   let sweeping = false;
   let triedSquare = null;
 
   // The thing lit up under the reticle
   let glowing = null;
+
+  // The level turning round before it starts (null once it's playing): the seconds so far, the point the camera goes
+  // round, the angle it began at, and the arrows over the player and the watchers.
+  // overviewNext = the next level to start is shown that way (it was picked, or the last one was won)
+  let overview = null;
+  let overviewNext = false;
 
   // True if hiding the tab paused the game, so coming back carries on; true once the start card is gone
   let pausedByHiding = false;
@@ -157,6 +198,117 @@
   // ---------------------------------------------------------------------------
   // Messages and banners
   // ---------------------------------------------------------------------------
+
+  // Shows the controls along the bottom: mouse words or touch words
+  function showHelp() {
+    helpLabel.textContent = touchMode ? HELP_TOUCH : HELP_TEXT;
+  }
+
+  // Turns the phone controls on or off: the thumb buttons, the touch words and the help line
+  function setTouchMode(on) {
+    if (touchMode === on) return;
+    touchMode = on;
+    document.body.classList.toggle("touch", on);
+    showHelp();
+    showTutorial();
+
+    // Back to the mouse: no finger is turning the view any more
+    if (!on) dragFinger = null;
+    if (!on) pinch = null;
+
+    // A phone's narrower view, or a computer's wider one
+    updateFieldOfView();
+  }
+
+  // Sets the camera's height of view: a computer's, or a phone's narrower one zoomed in by the pinch.
+  // Shows how far it's zoomed in at the top right while zoomed.
+  function updateFieldOfView() {
+    // The height of view wanted now
+    const wanted = touchMode ? Touch.fovForZoom(Touch.PHONE_FOV, zoom) : Touch.COMPUTER_FOV;
+
+    // Only redo the camera's sums when it changed
+    if (Math.abs(camera.fov - wanted) > 1e-6) {
+      camera.fov = wanted;
+      camera.updateProjectionMatrix();
+    }
+
+    // "ZOOM ×2.5" under Pause while zoomed in on a phone; nothing otherwise
+    const zoomed = touchMode && zoom > 1.05;
+    zoomLabel.textContent = zoomed ? "ZOOM \u00d7" + zoom.toFixed(1) : "";
+  }
+
+  // ---------------------------------------------------------------------------
+  // The tutorial (level 1)
+  // ---------------------------------------------------------------------------
+
+  const tutorialBox = $("tutorial");
+
+  // Shows the tutorial's next step (mouse or touch words), or its well-done words once every step is done
+  function showTutorial() {
+    if (!tutorial && !tutorialFinished) return;
+    const index = tutorial ? Rules.Tutorial.current(tutorial) : null;
+    const count = tutorialBox.querySelector(".count");
+    const step = tutorialBox.querySelector(".step");
+    const note = tutorialBox.querySelector(".note");
+
+    // Every step done: the well-done words
+    if (index === null) {
+      count.textContent = "TUTORIAL DONE";
+      step.textContent = Rules.Tutorial.WELL_DONE;
+      note.textContent = "";
+      tutorialBox.hidden = false;
+      return;
+    }
+
+    // The next step, with the Guardian asleep under it
+    const words = Rules.Tutorial.STEPS[index];
+    count.textContent = "TUTORIAL: STEP " + (index + 1) + " OF " + Rules.Tutorial.COUNT;
+    step.textContent = touchMode ? words.touch : words.mouse;
+    note.textContent = Rules.Tutorial.ASLEEP;
+    tutorialBox.hidden = false;
+  }
+
+  // Ticks off a tutorial step if something done finishes it, with a flash of the box
+  function tickTutorial(happened) {
+    if (!tutorial || !happened) return;
+    if (!Rules.Tutorial.mark(tutorial, happened)) return;
+    if (Rules.Tutorial.current(tutorial) === null) tutorialFinished = true;
+    tutorialBox.classList.remove("ticked");
+    void tutorialBox.offsetWidth;
+    tutorialBox.classList.add("ticked");
+    showTutorial();
+  }
+
+  // A level starts: the tutorial on level 1; the well-done words for a while on the level after it; otherwise nothing
+  function startTutorialFor(level) {
+    clearTimeout(tutorialTimer);
+    if (level.tutorial) {
+      tutorial = Rules.Tutorial.start();
+      tutorialFinished = false;
+      turnedSoFar = 0;
+      lastYaw = yaw;
+      showTutorial();
+      return;
+    }
+    tutorial = null;
+    if (tutorialFinished) {
+      showTutorial();
+      tutorialTimer = setTimeout(function () {
+        tutorialFinished = false;
+        tutorialBox.hidden = true;
+      }, WELL_DONE_TIME * 1000);
+      return;
+    }
+    tutorialBox.hidden = true;
+  }
+
+  // Every frame on the tutorial: add up how far the player has turned, for the "look around" step
+  function watchTutorialLooking() {
+    if (!tutorial || tutorial[0]) return;
+    turnedSoFar += Math.abs(yaw - lastYaw);
+    lastYaw = yaw;
+    if (turnedSoFar >= TUTORIAL_LOOK) tickTutorial("looked");
+  }
 
   // Shows the player's energy as a row of little trees, one for each point (a full row starts another)
   function showEnergy() {
@@ -198,7 +350,7 @@
   function showWatched() {
     const on = game.player.watched && !game.player.dead && !game.paused;
     Sound.setBuzz(on);
-    watchedLabel.textContent = on ? game.player.watchedBy + " SEES YOU!" : "";
+    watchedLabel.textContent = on ? "A WATCHER SEES YOU!" : "";
     watchedLabel.classList.toggle("on", on);
   }
 
@@ -217,7 +369,8 @@
     if (hatch) scene.remove(hatch.mesh);
     if (target) scene.remove(target);
 
-    landscape = Models.buildLandscape(game.terrain);
+    const colourSet = Rules.Levels.COLOURS[game.level.colours];
+    landscape = Models.buildLandscape(game.terrain, colourSet);
     scene.add(landscape.mesh);
     scene.add(landscape.plate);
     hatch = Models.buildHatch(game.terrain, game.surfaces);
@@ -268,7 +421,7 @@
         absorbing = null;
         sweeping = false;
         triedSquare = null;
-        helpLabel.textContent = HELP_TEXT;
+        showHelp();
         break;
       case "add":
         drawThing(event.thing);
@@ -296,9 +449,13 @@
       case "sound":
         Sound.play(event.name);
         break;
+      case "message":
+        showMessage(event.text);
+        break;
       case "win":
         fireworks.launch(event.at, event.middle, event.radius);
         showBanner("TARGET REACHED!", WIN, WIN_TIME);
+        overviewNext = true;
         break;
       case "dead":
         showBanner("ABSORBED!", DANGER, null);
@@ -309,15 +466,24 @@
         break;
       case "finished":
         showBanner("ALL LEVELS DONE!", WIN, null);
-        helpLabel.textContent = "You beat every level. Click Levels (bottom left) to play any of them again";
+        helpLabel.textContent = "You beat every level. Pause (top right), then Change level, to play any of them again";
         break;
       case "level":
-        showBanner(event.title, WIN, LEVEL_TIME);
+        // A picked level or the next one is shown from above first; after being absorbed, straight back in
+        if (overviewNext) {
+          openOverview(event.title);
+        } else {
+          showBanner(event.title, WIN, LEVEL_TIME);
+          startTutorialFor(game.level);
+        }
         break;
       case "paused":
         showPaused();
         break;
     }
+
+    // Anything done that ticks off a tutorial step
+    tickTutorial(Rules.Tutorial.happened(event));
   });
 
   // ---------------------------------------------------------------------------
@@ -352,9 +518,16 @@
     return { point: hit.point, tileX: tile.x, tileZ: tile.z, flat: tile.flat };
   }
 
-  // What's under the reticle now
+  // What's under the reticle now: its middle, or a flat square or thing a few pixels off it when the middle just
+  // misses (a far square seen edge-on is only a few pixels high)
   function hitUnderReticle() {
-    return hitAt(mouse.x, mouse.y);
+    // What's right under the middle
+    const middleHit = hitAt(mouse.x, mouse.y);
+
+    // Otherwise the nearest useful hit round it
+    return Aim.forgivingHit(middleHit, function (offsetX, offsetY) {
+      return hitAt(mouse.x + offsetX, mouse.y + offsetY);
+    });
   }
 
   // The square a hit belongs to: a landscape square, or the square a thing stands on
@@ -461,9 +634,10 @@
 
   // Shows the normal mouse pointer while a menu is open, the game is paused or the start card is up
   function updatePointer() {
-    const pointer = menuOpen !== null || game.paused || !started;
+    const playing = started && !game.paused && overview === null;
+    const pointer = menuOpen !== null || !playing;
     document.body.classList.toggle("pointer", pointer);
-    reticle.style.display = game.paused || !started ? "none" : "block";
+    reticle.style.display = playing ? "block" : "none";
   }
 
   // Closes whichever menu is open, and gives the reticle back to the mouse
@@ -507,24 +681,25 @@
       showMessage("Point at the landscape");
       return;
     }
-    const thing = hit.thing || null;
-    const kind = thing ? thing.kind : null;
+    const square = squareOf(hit);
+    const choices = square ? game.choicesOn(square.x, square.z) : { robot: null, canMake: false };
 
-    // A free robot: offer to move into it. A bare flat square, or a rock: offer to make things on it.
-    const offerMove = kind === "robot" && !thing.owned;
-    const onBareSquare = !thing && hit.tileX && hit.flat;
-    const onRock = !!thing && Rules.Scenery.canStackOn(kind);
-    const offerMake = onBareSquare || onRock;
+    // A free robot on the square (pointing at it, its ground or a rock under it): offer to move into it.
+    // A flat square with bare ground or a rock on top: offer to make things on it.
+    const offerMove = choices.robot !== null;
+    const offerMake = choices.canMake;
 
     // Nothing to offer: say why
     if (!offerMove && !offerMake) {
-      showMessage(kind ? "Can't stack on a " + (KIND_NAMES[kind] || kind) : "Only on flat squares");
+      showMessage(whyNothingOn(square));
       return;
     }
 
     // The menu's choices
-    const targetOf = thing ? { thing: thing } : { tileX: hit.tileX, tileZ: hit.tileZ };
-    if (offerMove) addMenuButton(menuBox, "Move into robot", true, function () { report(game.transfer(thing, true)); });
+    const targetOf = { tileX: square.x, tileZ: square.z };
+    const robot = choices.robot;
+    const onRobot = hit.thing === robot;
+    if (offerMove) addMenuButton(menuBox, "Move into robot", true, function () { report(game.transfer(robot, onRobot)); });
     if (offerMake) {
       for (const makeKind of Rules.Energy.MAKEABLE) {
         const cost = Rules.Energy.valueOf(makeKind);
@@ -544,6 +719,81 @@
     updatePointer();
   }
 
+  // Why nothing can be made or moved into on a square (null: no square at all)
+  function whyNothingOn(square) {
+    if (!square) return "Point at the landscape";
+    const top = game.topOn(square.x, square.z);
+    if (top) return "Can't stack on a " + (KIND_NAMES[top.kind] || top.kind);
+    return "Only on flat squares";
+  }
+
+  // ---------------------------------------------------------------------------
+  // The phone's build buttons: TREE, ROCK, ROBOT and TELEPORT act on the square under the reticle
+  // ---------------------------------------------------------------------------
+
+  // What the buttons would act on now: the square under the reticle and what can be done there
+  function buildChoices() {
+    const hit = hitUnderReticle();
+    const square = squareOf(hit);
+    const choices = square ? game.choicesOn(square.x, square.z) : { robot: null, canMake: false };
+
+    // Whether the reticle is on the robot itself, not only on its square
+    const onRobot = choices.robot !== null && hit.thing === choices.robot;
+    return { square: square, robot: choices.robot, onRobot: onRobot, canMake: choices.canMake };
+  }
+
+  // Greys out each button that can't be used on the square under the reticle (or can't be afforded)
+  function updateBuildButtons() {
+    // Nothing to update off a phone
+    if (!touchMode) return;
+
+    // Nothing can be done while paused, before Play or once absorbed
+    const playing = started && !game.paused && overview === null && !game.player.dead;
+    const choices = playing ? buildChoices() : { square: null, robot: null, canMake: false };
+
+    // Each make button: a square things can be made on, and the energy for this kind
+    for (const button of buildButtons) {
+      const kind = button.dataset.kind;
+      const usable = choices.canMake && Rules.Energy.canAfford(game.player.energy, kind);
+      button.classList.toggle("off", !usable);
+    }
+
+    // TELEPORT: a free robot on the square
+    transferButton.classList.toggle("off", choices.robot === null);
+  }
+
+  // A make button tapped: make that kind on the square under the reticle, or say why not
+  function buildTapped(kind) {
+    // Not while paused, before Play or once absorbed
+    if (!started || game.paused || game.player.dead) return;
+
+    // The square under the reticle, and whether things can be made there
+    const choices = buildChoices();
+    if (!choices.canMake) {
+      showMessage(whyNothingOn(choices.square));
+      return;
+    }
+
+    // The game checks sight and energy, and says why if it can't
+    report(game.make(kind, { tileX: choices.square.x, tileZ: choices.square.z }));
+  }
+
+  // TELEPORT tapped: move into the robot on the square under the reticle, or say why not
+  function transferTapped() {
+    // Not while paused, before Play or once absorbed
+    if (!started || game.paused || game.player.dead) return;
+
+    // A free robot on that square (pointing at its ground, a rock under it or the robot itself)
+    const choices = buildChoices();
+    if (choices.robot === null) {
+      showMessage("Point at a robot or its square");
+      return;
+    }
+
+    // With the reticle on the robot it's in sight; from its square, the game checks the player can see some of it
+    report(game.transfer(choices.robot, choices.onRobot));
+  }
+
   // Opens the level picker in the middle of the screen: a button for each level reached
   function openLevelPicker() {
     closeMenu();
@@ -551,18 +801,89 @@
     heading.textContent = "PICK A LEVEL";
     pickerBox.appendChild(heading);
     for (const number of Rules.Progress.choices(game.best)) {
-      addMenuButton(pickerBox, Rules.Levels.title(number), true, function () {
-        bannerLabel.style.opacity = 0;
+      addMenuButton(pickerBox, Rules.Levels.listing(number), true, function () {
+        overviewNext = true;
         game.pickLevel(number);
       });
     }
     const note = document.createElement("div");
     note.className = "note";
-    note.textContent = "Click anywhere else to carry on";
+    note.textContent = touchMode ? PICKER_NOTE_TOUCH : PICKER_NOTE;
     pickerBox.appendChild(note);
     pickerBox.hidden = false;
     menuOpen = "picker";
     updatePointer();
+  }
+
+  // ---------------------------------------------------------------------------
+  // The level from above, before it starts
+  // ---------------------------------------------------------------------------
+
+  const overviewBox = $("overview");
+  const overviewStart = $("overview-start");
+
+  // Shows the level just built turning round, with the player's robot and the watchers marked, until START.
+  // The game's clock stands still until then (see frame).
+  function openOverview(title) {
+    // Another level may have been picked from the last one's overview
+    clearOverviewMarkers();
+    overviewNext = false;
+    bannerLabel.style.opacity = 0;
+    zoom = 1;
+
+    // Round the middle of the level, half way up it, beginning on the player's side
+    const halfWidth = Geometry.LANDSCAPE_SIZE * Geometry.TILE_SIZE / 2;
+    const middle = { x: Geometry.CORNER.x + halfWidth, y: game.target.top.y / 2, z: Geometry.CORNER.z + halfWidth };
+    const body = game.player.body;
+    overview = { seconds: 0, middle: middle, startAngle: Overview.angleOf(middle, body.foot), markers: [] };
+
+    // The player's own robot shows, as we aren't looking out of it, with an arrow over it and over each watcher
+    thingGroups.get(body.id).visible = true;
+    const marked = [body].concat(game.watchers.map(function (watcher) { return watcher.thing; }));
+    for (const thing of marked) {
+      const marker = Models.buildMarker(thing);
+      overview.markers.push(marker);
+      scene.add(marker);
+    }
+
+    // Let the watchers look once, so the hatching shows what they see
+    game.update(0);
+
+    // The words and the buttons; START has the focus, so Enter starts too
+    overviewBox.querySelector(".title").textContent = title;
+    overviewBox.hidden = false;
+    document.body.classList.add("overview");
+    updatePointer();
+    overviewStart.focus();
+  }
+
+  // Takes the arrows away
+  function clearOverviewMarkers() {
+    if (!overview) return;
+    for (const marker of overview.markers) scene.remove(marker);
+  }
+
+  // START: into the player's robot, and the level begins
+  function closeOverview() {
+    if (!overview) return;
+    clearOverviewMarkers();
+    overview = null;
+    thingGroups.get(game.player.body.id).visible = false;
+    overviewBox.hidden = true;
+    document.body.classList.remove("overview");
+    updatePointer();
+    startTutorialFor(game.level);
+  }
+
+  // Every frame of it: the camera a little farther round, as far away as this screen's view needs
+  function turnOverview(seconds) {
+    overview.seconds += seconds;
+    const cornerDistance = Geometry.LANDSCAPE_SIZE * Geometry.TILE_SIZE / Math.SQRT2;
+    const distance = Overview.distanceFor(cornerDistance, camera.fov);
+    const at = Overview.cameraAt(overview.middle, distance, overview.startAngle, overview.seconds);
+    camera.position.set(at.x, at.y, at.z);
+    camera.rotation.set(at.tilt, at.yaw, 0);
+    Models.placeSun(sunFace, at);
   }
 
   // ---------------------------------------------------------------------------
@@ -605,6 +926,23 @@
     tilt = Math.max(-MAX_TILT, Math.min(MAX_TILT, tilt));
   }
 
+  // On a phone: a dragging finger held in an edge band keeps turning
+  function turnByFingers(seconds) {
+    // The dragging finger near an edge it may turn from: carry on the drag that took it there
+    if (dragFinger) {
+      const push = Touch.edgePush(dragFinger.x, dragFinger.y, window.innerWidth, window.innerHeight, Touch.EDGE_SHARE, dragFinger.armed);
+      const look = Touch.edgeLook({ yaw: yaw, tilt: tilt }, push, seconds, Touch.EDGE_SPEED * slowerWhenZoomed(), MAX_TILT);
+      yaw = look.yaw;
+      tilt = look.tilt;
+    }
+  }
+
+  // How much slower the edges turn while zoomed in, so the view doesn't race past
+  // (the same share as the zoomed view is of the normal one)
+  function slowerWhenZoomed() {
+    return camera.fov / Touch.PHONE_FOV;
+  }
+
   // Fades absorbed things out, then takes them away
   function updateFading(seconds) {
     for (let i = fading.length - 1; i >= 0; i--) {
@@ -623,25 +961,42 @@
   function frame(now) {
     const seconds = Math.min(0.1, (now - lastTime) / 1000);
     lastTime = now;
-    if (started) game.update(seconds);
+    if (started && overview === null) game.update(seconds);
 
     // Watchers turn: every drawn thing takes its thing's facing
     for (const group of thingGroups.values()) group.rotation.y = group.userData.thing.facing;
     updateFading(seconds);
     fireworks.update(seconds);
 
-    // Turn, unless a menu is open or the game is paused
-    if (menuOpen === null && !game.paused && started) turn(seconds);
+    // Turn, unless a menu is open, the game is paused or the level hasn't started
+    const playing = started && !game.paused && overview === null;
+    if (menuOpen === null && playing) turn(seconds);
+    if (menuOpen === null && playing && touchMode) turnByFingers(seconds);
+    if (overview === null) watchTutorialLooking();
 
-    // Look out from the eyes
-    if (game.player && game.player.eye) {
+    // Look at the level from above before it starts, or out from the eyes
+    if (overview !== null) {
+      turnOverview(seconds);
+    } else if (game.player && game.player.eye) {
       camera.position.set(game.player.eye.x, game.player.eye.y, game.player.eye.z);
       camera.rotation.set(tilt, yaw, 0);
       Models.placeSun(sunFace, game.player.eye);
     }
 
+    // On a phone the reticle sits in the middle of the screen, and the screen edges don't turn the view
+    if (touchMode) {
+      const middle = Touch.middle(window.innerWidth, window.innerHeight);
+      mouse.x = middle.x;
+      mouse.y = middle.y;
+      mouse.inside = false;
+    }
+
+    // The camera's height of view (a phone's, zoomed by the pinch) and its matrices for this frame
+    updateFieldOfView();
+    camera.updateMatrixWorld();
+
     // The reticle follows the mouse (and stays on the menu's target while the menu is open)
-    if (game.paused || !started) {
+    if (!playing) {
       showPointedAt(null);
     } else if (menuOpen !== null) {
       showPointedAt(menuTarget);
@@ -655,6 +1010,9 @@
       keepAbsorbing(hit);
       sweepOntoNewSquare(hit);
     }
+
+    // On a phone: grey out the build buttons that can't be used here
+    updateBuildButtons();
 
     renderer.render(scene, camera);
     requestAnimationFrame(frame);
@@ -702,9 +1060,171 @@
   // No browser menu on right click
   window.addEventListener("contextmenu", function (event) { event.preventDefault(); });
 
+  // ---------------------------------------------------------------------------
+  // Phone input
+  // ---------------------------------------------------------------------------
+
+  const absorbButton = $("absorb-button");
+
+  // Any finger on the page turns the phone controls on; a real mouse moving turns them off.
+  // (The browser also sends a still mouse "moving" when the page changes under it: that doesn't count.)
+  window.addEventListener("pointerdown", function (event) {
+    if (event.pointerType === "touch") setTouchMode(true);
+  }, true);
+  window.addEventListener("pointermove", function (event) {
+    if (event.pointerType !== "mouse") return;
+    const reallyMoved = event.movementX !== 0 || event.movementY !== 0;
+    if (reallyMoved) setTouchMode(false);
+  });
+
+  // A finger on the view: closes an open menu, or starts turning the view.
+  // Stopping the browser's own handling also stops the copied mouse events (so a touch never absorbs by itself).
+  view.addEventListener("pointerdown", function (event) {
+    if (event.pointerType !== "touch") return;
+    event.preventDefault();
+    if (!started) return;
+
+    // A menu open, or the player absorbed: the touch just closes the menu
+    if (menuOpen !== null || game.player.dead) {
+      closeMenu();
+      return;
+    }
+    if (game.paused) return;
+
+    // A second finger while one is turning: the two pinch to zoom (no turning while pinching)
+    if (dragFinger !== null) {
+      startPinch(dragFinger, event);
+      return;
+    }
+
+    // A finger left over from a pinch doesn't turn; only one finger turns the view at a time
+    if (pinch !== null) return;
+    const armed = Touch.armEdges(null, event.clientX, event.clientY, window.innerWidth, window.innerHeight, Touch.EDGE_SHARE);
+    dragFinger = { id: event.pointerId, x: event.clientX, y: event.clientY, armed: armed };
+  });
+
+  // Two fingers on the view: remember where each is and how far apart, and the zoom now
+  function startPinch(first, event) {
+    const firstFinger = { id: first.id, x: first.x, y: first.y };
+    const secondFinger = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    pinch = { first: firstFinger, second: secondFinger, startDistance: Touch.distance(firstFinger, secondFinger), startZoom: zoom };
+    dragFinger = null;
+  }
+
+  // A pinching finger moving: zoom by how far apart the fingers are now
+  window.addEventListener("pointermove", function (event) {
+    if (!pinch) return;
+
+    // Which of the two fingers moved (any other finger isn't part of it)
+    let finger = null;
+    if (event.pointerId === pinch.first.id) finger = pinch.first;
+    if (event.pointerId === pinch.second.id) finger = pinch.second;
+    if (!finger) return;
+    finger.x = event.clientX;
+    finger.y = event.clientY;
+
+    // Apart: zoom in; together: zoom out (never past the phone's normal view)
+    const distance = Touch.distance(pinch.first, pinch.second);
+    zoom = Touch.pinchZoom(pinch.startZoom, pinch.startDistance, distance, Touch.MOST_ZOOM);
+  });
+
+  // The turning finger moving: the landscape moves with it
+  window.addEventListener("pointermove", function (event) {
+    if (!dragFinger || event.pointerId !== dragFinger.id) return;
+    const dx = event.clientX - dragFinger.x;
+    const dy = event.clientY - dragFinger.y;
+    dragFinger.x = event.clientX;
+    dragFinger.y = event.clientY;
+
+    // Each screen edge it has been clear of may now keep the view turning
+    dragFinger.armed = Touch.armEdges(dragFinger.armed, event.clientX, event.clientY, window.innerWidth, window.innerHeight, Touch.EDGE_SHARE);
+
+    // No turning while a menu is open or the game is paused
+    if (menuOpen !== null || game.paused) return;
+    const perPixel = Touch.radiansPerPixel(camera.fov, window.innerHeight);
+    const look = Touch.dragLook({ yaw: yaw, tilt: tilt }, dx, dy, perPixel, MAX_TILT);
+    yaw = look.yaw;
+    tilt = look.tilt;
+  });
+
+  // The turning finger lifted (or the browser took it away); either pinching finger lifted ends the pinch
+  function endDrag(event) {
+    if (dragFinger && event.pointerId === dragFinger.id) dragFinger = null;
+    if (pinch && (event.pointerId === pinch.first.id || event.pointerId === pinch.second.id)) pinch = null;
+  }
+  window.addEventListener("pointerup", endDrag);
+  window.addEventListener("pointercancel", endDrag);
+
+  // ABSORB held down: absorb the square under the reticle, and sweep onto each new square while still held
+  absorbButton.addEventListener("pointerdown", function (event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (!started || game.paused || game.player.dead) return;
+    if (menuOpen !== null) closeMenu();
+
+    // Keep this finger's events on the button even if it slides off
+    if (absorbButton.setPointerCapture) absorbButton.setPointerCapture(event.pointerId);
+    absorbButton.classList.add("held");
+    sweeping = true;
+    triedSquare = null;
+    absorbUnderReticle(false);
+  });
+
+  // ABSORB let go: stop absorbing and sweeping
+  function letGoOfAbsorb() {
+    absorbButton.classList.remove("held");
+    endHold();
+  }
+  absorbButton.addEventListener("pointerup", letGoOfAbsorb);
+  absorbButton.addEventListener("pointercancel", letGoOfAbsorb);
+  absorbButton.addEventListener("lostpointercapture", letGoOfAbsorb);
+
+  // TREE, ROCK and ROBOT tapped: make one on the square under the reticle
+  for (const button of buildButtons) {
+    button.addEventListener("pointerdown", function (event) {
+      event.preventDefault();
+      event.stopPropagation();
+      if (menuOpen !== null) closeMenu();
+      buildTapped(button.dataset.kind);
+    });
+  }
+
+  // TELEPORT tapped: move into the robot on the square under the reticle
+  transferButton.addEventListener("pointerdown", function (event) {
+    event.preventDefault();
+    event.stopPropagation();
+    if (menuOpen !== null) closeMenu();
+    transferTapped();
+  });
+
+  // No long-press menu on the thumb buttons
+  absorbButton.addEventListener("contextmenu", function (event) { event.preventDefault(); });
+  for (const button of buildButtons.concat([transferButton])) {
+    button.addEventListener("contextmenu", function (event) { event.preventDefault(); });
+  }
+
+  // On a phone: fill the whole screen, held sideways, where the browser allows it (not on an iPhone)
+  function phoneScreen() {
+    if (!touchMode) return;
+    const page = document.documentElement;
+    if (document.fullscreenElement || !page.requestFullscreen) return;
+    page.requestFullscreen({ navigationUI: "hide" })
+      .then(function () {
+        if (screen.orientation && screen.orientation.lock) return screen.orientation.lock("landscape");
+        return null;
+      })
+      .catch(function () { /* not allowed here: the page as it is */ });
+  }
+
   // Keys: P pauses, Escape closes a menu, arrows turn
   window.addEventListener("keydown", function (event) {
     if (!started) return;
+
+    // The level turning round: only Escape, to close the level picker (Enter is START's own)
+    if (overview !== null) {
+      if (event.key === "Escape" && menuOpen !== null) closeMenu();
+      return;
+    }
     if (event.key === "p" || event.key === "P") {
       togglePause();
       return;
@@ -720,7 +1240,7 @@
   // Hiding the tab pauses (like Roblox's Esc menu did); coming back carries on if hiding paused it
   document.addEventListener("visibilitychange", function () {
     if (!started) return;
-    if (document.hidden && !game.paused) {
+    if (document.hidden && !game.paused && overview === null) {
       game.setPaused(true);
       pausedByHiding = true;
       return;
@@ -728,10 +1248,20 @@
     if (!document.hidden && pausedByHiding) game.setPaused(false);
   });
 
-  // The corner buttons
+  // Change level, on the pause cover: the level picker over it (picking a level carries on playing)
   $("levels-button").addEventListener("click", function (event) {
     event.stopPropagation();
     if (started) openLevelPicker();
+  });
+
+  // The level turning round: START plays it, Change level opens the picker over it
+  overviewStart.addEventListener("click", function (event) {
+    event.stopPropagation();
+    closeOverview();
+  });
+  $("overview-levels").addEventListener("click", function (event) {
+    event.stopPropagation();
+    openLevelPicker();
   });
   pauseButton.addEventListener("click", function (event) {
     event.stopPropagation();
@@ -742,7 +1272,7 @@
   document.addEventListener("mousedown", function (event) {
     if (menuOpen === null) return;
     if (menuBox.contains(event.target) || pickerBox.contains(event.target)) return;
-    if (event.target.closest && event.target.closest("button.corner")) return;
+    if (event.target.closest && event.target.closest("button.corner, #levels-button, #overview-levels")) return;
     if (event.target === view || view.contains(event.target)) return;
     closeMenu();
   });
@@ -759,10 +1289,13 @@
   // ---------------------------------------------------------------------------
 
   // Build the first level behind the start card; Play starts the clock (and lets the browser play sound)
+  setTouchMode(window.matchMedia("(pointer: coarse)").matches);
+  showHelp();
   game.startLevel(1);
   showEnergy();
   updatePointer();
   $("play").addEventListener("click", function () {
+    phoneScreen();
     $("start").hidden = true;
     started = true;
     updatePointer();
@@ -781,5 +1314,10 @@
     lookAt: lookAt,
     hitAt: hitAt,
     openLevelPicker: openLevelPicker,
+    touchMode: function () { return touchMode; },
+    overview: function () { return overview ? { seconds: overview.seconds, x: camera.position.x, z: camera.position.z } : null; },
+    looking: function () { return { yaw: yaw, tilt: tilt }; },
+    zoom: function () { return { zoom: zoom, fov: camera.fov }; },
+    tutorial: function () { return tutorial ? tutorial.slice() : null; },
   };
 })();

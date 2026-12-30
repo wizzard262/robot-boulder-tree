@@ -6,12 +6,7 @@
 
   const Models = {};
 
-  // Our own colours (as in the Roblox game)
-  const FLAT_LIGHT = 0xe2d65c;
-  const FLAT_DARK = 0x3a4aa8;
-  const SLOPE_LIT = 0xb05434;
-  const SLOPE_SHADE = 0x28285c;
-  const EDGE_WALL = 0x1e1e3c;
+  // Our own colours (as in the Roblox game); the landscape's are in rules.js (Levels.COLOURS), a set for each level
   const BASEPLATE = 0x292933;
   const TRUNK = [0x6e4628, 0x5a3820];
   const NEEDLES = [0x288c40, 0x1c6832];
@@ -73,9 +68,22 @@
   // The landscape
   // ---------------------------------------------------------------------------
 
+  // An arrow pointing down at a thing, to find it by from far above: green for the player, red for a watcher
+  const MARKER_YOU = 0x50ff78;
+  const MARKER_WATCHER = 0xff3c3c;
+  const MARKER_ABOVE = 12;
+  Models.buildMarker = function (thing) {
+    const colour = Rules.Guardian.isWatcher(thing.kind) ? MARKER_WATCHER : MARKER_YOU;
+    const arrow = new THREE.Mesh(new THREE.ConeGeometry(3.5, 9, 4), new THREE.MeshBasicMaterial({ color: colour }));
+    arrow.rotation.x = Math.PI;
+    arrow.position.set(thing.foot.x, thing.foot.y + MARKER_ABOVE, thing.foot.z);
+    return arrow;
+  };
+
   // Builds the landscape mesh: flat checkerboard squares, lit or shaded slopes, walls round the edge, the baseplate.
+  // colourSet = one of Levels.COLOURS.
   // Returns { mesh, faceTiles } where faceTiles[triangle number] = { x, z, flat } (null for the walls).
-  Models.buildLandscape = function (terrain) {
+  Models.buildLandscape = function (terrain, colourSet) {
     const positions = [];
     const colours = [];
     const faceTiles = [];
@@ -89,10 +97,10 @@
           let [a, b, c] = triangle;
           if (normalOf(a, b, c).y < 0) { const swap = b; b = c; c = swap; }
           if (shape.flat) {
-            colour.setHex((x + z) % 2 === 0 ? FLAT_LIGHT : FLAT_DARK);
+            colour.setHex((x + z) % 2 === 0 ? colourSet.flatLight : colourSet.flatDark);
           } else {
             const n = normalOf(a, b, c);
-            colour.setHex(n.x * SUN.x + n.z * SUN.z > 0 ? SLOPE_LIT : SLOPE_SHADE);
+            colour.setHex(n.x * SUN.x + n.z * SUN.z > 0 ? colourSet.slopeLit : colourSet.slopeShade);
           }
           pushTriangle(positions, colours, a, b, c, colour);
           faceTiles.push({ x: x, z: z, flat: shape.flat });
@@ -103,7 +111,7 @@
     // For each step along the edges, the walls that close off the sides, down to the ground
     const corners = terrain.cornerHeights;
     const last = terrain.tileCount + 1;
-    colour.setHex(EDGE_WALL);
+    colour.setHex(colourSet.edgeWall);
     function wall(cx1, cz1, cx2, cz2, outside) {
       const top1 = Geometry.cornerPoint(corners, cx1, cz1);
       const top2 = Geometry.cornerPoint(corners, cx2, cz2);
@@ -142,7 +150,20 @@
   // The hatching (where the watchers look)
   // ---------------------------------------------------------------------------
 
-  // The hatch picture: dark diagonal stripes on a see-through background, tiling without a join
+  // How thick each hatch stripe is, as a share of the gap from one stripe to the next
+  const HATCH_STRIPE = 0.3;
+
+  // True if this pixel of the hatch picture is on a stripe: diagonal stripes both ways, so they cross (a criss-cross)
+  function onHatchStripe(row, column, size, gap) {
+    // Distance along each diagonal, as a share of the gap (size is added so the second sum never goes below 0)
+    const oneWay = ((row + column) % gap) / gap;
+    const otherWay = ((row - column + size) % gap) / gap;
+
+    // On a stripe going either way
+    return oneWay < HATCH_STRIPE || otherWay < HATCH_STRIPE;
+  }
+
+  // The hatch picture: dark criss-cross stripes on a see-through background, tiling without a join
   function hatchTexture() {
     const size = 64;
     const canvas = document.createElement("canvas");
@@ -153,8 +174,7 @@
     const gap = size / 2;
     for (let row = 0; row < size; row++) {
       for (let column = 0; column < size; column++) {
-        const along = ((row + column) % gap) / gap;
-        if (along < 0.3) {
+        if (onHatchStripe(row, column, size, gap)) {
           const i = (row * size + column) * 4;
           image.data[i] = 10; image.data[i + 1] = 10; image.data[i + 2] = 20; image.data[i + 3] = 210;
         }

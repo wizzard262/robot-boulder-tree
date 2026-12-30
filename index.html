@@ -2,9 +2,9 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Robot Boulder Tree</title>
-<link rel="stylesheet" href="css/style.css?v=4">
+<link rel="stylesheet" href="css/style.css?v=18">
 </head>
 <body>
 <!-- the 3D view fills the window -->
@@ -17,55 +17,107 @@
   <div id="message"></div>
   <div id="watched"></div>
 </div>
-<!-- one point of energy: a square trunk and three tiers of needles, lit on the left -->
-<template id="energy-tree">
-  <svg viewBox="5 2 22 28">
+<template id="energy-tree"><svg viewBox="5 2 22 28"><use href="#icon-tree" width="32" height="32"/></svg></template>
+<div id="banner"></div>
+<div id="help"></div>
+<div id="version"></div>
+<!-- level 1's tutorial: the step to do next -->
+<div id="tutorial" hidden><div class="count"></div><div class="step"></div><div class="note"></div></div>
+<div id="reticle"><span class="bar across"></span><span class="bar down"></span></div>
+<div id="menu" class="box" hidden></div>
+<div id="picker" class="box" hidden></div>
+<!-- a level just picked, or the next one: it turns slowly, seen from above, until Start -->
+<div id="overview" hidden>
+  <div class="title"></div>
+  <div class="key"><span class="you">You</span><span class="watcher">Watchers</span></div>
+  <div class="actions"><button id="overview-start">START</button><button id="overview-levels">Change level</button></div>
+</div>
+<div id="pause-cover" hidden>
+  <div class="big">PAUSED</div>
+  <div class="hint mouse-only">Press P or click Carry on (top right)</div>
+  <div class="hint touch-only">Tap Carry on (top right)</div>
+  <div class="actions"><button id="levels-button">Change level</button></div>
+</div>
+<button id="pause-button" class="corner">Pause</button>
+<div id="zoom-label"></div>
+
+<!-- the build buttons' pictures, drawn in the game's own colours; each button shows one with <use> -->
+<svg class="icons" aria-hidden="true">
+  <!-- a tree: a square trunk and three tiers of needles, lit on the left -->
+  <symbol id="icon-tree" viewBox="0 0 32 32">
     <rect x="14.5" y="24" width="3" height="6" fill="#6e4628"/>
     <polygon points="16,12 5,25 16,25" fill="#288c40"/><polygon points="16,12 27,25 16,25" fill="#1c6832"/>
     <polygon points="16,7 7,19 16,19" fill="#288c40"/><polygon points="16,7 25,19 16,19" fill="#1c6832"/>
     <polygon points="16,2 9,13 16,13" fill="#288c40"/><polygon points="16,2 23,13 16,13" fill="#1c6832"/>
-  </svg>
-</template>
-<div id="banner"></div>
-<div id="help"></div>
-<div id="version"></div>
-<div id="reticle"><span class="bar across"></span><span class="bar down"></span></div>
-<div id="menu" class="box" hidden></div>
-<div id="picker" class="box" hidden></div>
-<div id="pause-cover" hidden>
-  <div class="big">PAUSED</div>
-  <div class="hint">Press P or click Carry on (bottom left)</div>
+  </symbol>
+  <!-- a rock: a grey many-sided boulder, lit on top -->
+  <symbol id="icon-rock" viewBox="0 0 32 32">
+    <polygon points="6,22 4,15 9,8 17,6 25,9 28,16 26,23 17,27 9,26" fill="#70707c"/>
+    <polygon points="4,15 9,8 17,6 25,9 20,14 11,16 6,22" fill="#a0a0aa"/>
+    <polygon points="11,16 20,14 26,23 17,27 9,26 6,22" fill="#8c8c96"/>
+  </symbol>
+  <!-- a robot: two legs, a tapered body, a head with a dark visor and a red eye -->
+  <symbol id="icon-robot" viewBox="0 0 32 32">
+    <rect x="11" y="24" width="3.5" height="6" fill="#b0b0be"/><rect x="17.5" y="24" width="3.5" height="6" fill="#b0b0be"/>
+    <polygon points="9,24 16,24 16,13 11,13" fill="#d7d7e1"/><polygon points="16,24 23,24 21,13 16,13" fill="#b0b0be"/>
+    <rect x="11.5" y="3" width="9" height="9" fill="#d7d7e1"/>
+    <rect x="12.5" y="5.5" width="7" height="3.5" fill="#1e1e28"/><circle cx="16" cy="7.25" r="1.3" fill="#ff4632"/>
+  </symbol>
+  <!-- transfer: a yellow arrow going into a robot -->
+  <symbol id="icon-transfer" viewBox="0 0 32 32">
+    <use href="#icon-robot" x="8" y="2" width="26" height="26"/>
+    <rect x="1" y="14" width="9" height="4" fill="#e2d65c"/><polygon points="9,10 15,16 9,22" fill="#e2d65c"/>
+  </symbol>
+</svg>
+
+<!-- phones: everything to press is in the right half, so the left half is free to drag; the build buttons act on what's under the cross -->
+<div id="build-bar" class="touch-only">
+  <button class="build" data-kind="tree" aria-label="Tree"><svg><use href="#icon-tree"/></svg><small>TREE 1</small></button>
+  <button class="build" data-kind="rock" aria-label="Rock"><svg><use href="#icon-rock"/></svg><small>ROCK 2</small></button>
+  <button class="build" data-kind="robot" aria-label="Robot"><svg><use href="#icon-robot"/></svg><small>ROBOT 3</small></button>
+  <button class="build" id="transfer-button" aria-label="Teleport"><svg><use href="#icon-transfer"/></svg><small>TELEPORT</small></button>
 </div>
-<button id="levels-button" class="corner" style="left:12px">Levels</button>
-<button id="pause-button" class="corner" style="left:110px">Pause</button>
+<button id="absorb-button" class="touch-button touch-only">ABSORB<small>hold</small></button>
+
+<!-- phones held upright are asked to turn sideways -->
+<div id="turn"><div class="phone">📱</div><div>Turn your phone sideways to play</div></div>
 
 <!-- the start card: the browser needs a click before it will play sound -->
 <div id="start" class="cover">
   <div class="card">
     <h1>ROBOT BOULDER TREE</h1>
     <p class="line">Climb. Absorb. Don't get seen.</p>
-    <ul>
+    <ul class="mouse-only">
       <li>You are a robot standing still. Climb to the <b>red target</b> on the highest square. The <b>row of trees</b> at the top is your energy</li>
       <li><b>Hold the left button</b> on a thing, or on its square, to absorb it while you can see its ground (keep holding and sweep to the next square)</li>
       <li><b>Right click</b> to make a tree (1), boulder (2) or robot (3), or to move into a robot you can see</li>
       <li>Push the pointer to a <b>screen edge</b> or use the <b>arrow keys</b> to turn. <b>P</b> pauses</li>
-      <li>Absorb the <b>Guardian</b> on the top square, build a robot there and move into it</li>
-      <li><b>Hide</b> from the Guardian and the Guards: stay out of the hatched views, or make one or more trees between you and them. They can't see through trees</li>
+      <li>Absorb every <b>watcher</b>, then build a robot on the top square and move into it. Stay out of the hatched views, or hide behind trees</li>
+    </ul>
+    <ul class="touch-only">
+      <li>You are a robot standing still. Climb to the <b>red target</b> on the highest square. The <b>row of trees</b> at the top is your energy</li>
+      <li><b>Drag</b> the landscape to look around. The cross in the middle is where you point</li>
+      <li><b>Hold ABSORB</b> to take in the thing under the cross while you can see its ground (keep holding and drag to the next square)</li>
+      <li><b>TREE</b> (1), <b>ROCK</b> (2) and <b>ROBOT</b> (3) build on the square under the cross; <b>TELEPORT</b> moves you into the robot on it</li>
+      <li><b>Pinch</b> with two fingers to zoom in on far-off squares, and back out. <b>Pause</b> (top right) lets you change level</li>
+      <li>Absorb every <b>watcher</b>, then build a robot on the top square and move into it. Stay out of the hatched views, or hide behind trees</li>
     </ul>
     <button id="play">PLAY</button>
   </div>
 </div>
 
-<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
-<script src="js/landscape.js?v=4"></script>
-<script src="js/rules.js?v=4"></script>
-<script src="js/shapes.js?v=4"></script>
-<script src="js/geometry.js?v=4"></script>
-<script src="js/game.js?v=4"></script>
-<script src="js/sun-image.js?v=4"></script>
-<script src="js/models.js?v=4"></script>
-<script src="js/sound.js?v=4"></script>
-<script src="js/aim.js?v=4"></script>
-<script src="js/main.js?v=4"></script>
+<script src="js/three.min.js"></script>
+<script src="js/landscape.js?v=18"></script>
+<script src="js/rules.js?v=18"></script>
+<script src="js/shapes.js?v=18"></script>
+<script src="js/geometry.js?v=18"></script>
+<script src="js/game.js?v=18"></script>
+<script src="js/sun-image.js?v=18"></script>
+<script src="js/models.js?v=18"></script>
+<script src="js/sound.js?v=18"></script>
+<script src="js/aim.js?v=18"></script>
+<script src="js/touch.js?v=18"></script>
+<script src="js/overview.js?v=18"></script>
+<script src="js/main.js?v=18"></script>
 </body>
 </html>

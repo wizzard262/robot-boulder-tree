@@ -39,3 +39,9 @@ Each of Steve's prompts about the browser version, in short, and what was done.
 - Steve: rename sentry to guard everywhere in the code and the game
 - Built (v4): every word on screen, in the code, tests and notes (the older entries above keep the old word). The Guardian keeps his name
 - Assumptions: only the phone and computer versions; the Roblox game still says sentry
+
+## 6. The same as the phone version (2026-12-30)
+
+- Steve: bring the computer version of Robot Boulder Tree up to the same as mobile
+- Built (v18, was v4): the phone version's game copied across whole: 50 levels with a tutorial and shaped landscapes, 15 energy to start, every watcher to be absorbed, ledges, forgiving aim, building on tall piles, three sets of colours, a look round each level before it starts, Change level on pause
+- Assumptions: the name stays Robot Boulder Tree; the version number now matches the phone's; touch controls came too (only on a touch screen); the best level already saved is kept, though its landscape is a new one

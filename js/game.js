@@ -143,6 +143,24 @@
     return Geometry.tileTop(x, z, shape.height);
   };
 
+  // What can be done on a square, for the phone's buttons and the right-click menu:
+  //   robot: the free robot standing on it (pointing at its ground, a rock under it or the robot itself all count), or null
+  //   canMake: true if something could be made there (a flat square with bare ground or a rock on top)
+  // Whether the player can see it, and has the energy, is checked when they act.
+  Game.prototype.choicesOn = function (x, z) {
+    // No square (the sky, or the landscape's edge walls): nothing to do
+    if (!x || !z) return { robot: null, canMake: false };
+
+    // A robot can only ever be the top thing (nothing stacks on robots); the player's own body doesn't count
+    const top = this.topOn(x, z);
+    const robot = top && top.kind === "robot" && !top.owned ? top : null;
+
+    // Things can be made on a flat square's bare ground or on a rock
+    const flat = this.shapeOf(x, z).flat;
+    const canMake = flat && Scenery.canStackOn(top ? top.kind : null);
+    return { robot: robot, canMake: canMake };
+  };
+
   // Where the next thing on a square would stand (the ground, or the top of the rocks on it); null on a slope
   Game.prototype.standingPoint = function (x, z) {
     const ground = this.squareGround(x, z);
@@ -344,17 +362,21 @@
     return false;
   };
 
-  // Picks the player's square: the lowest free one, away from the edge, that can see several higher squares' ground
+  // Picks the player's square: the lowest free one, away from the edge, that can see several higher squares' ground.
+  // On terraced landscapes no square may see higher ground (each terrace hides the one above), so then the lowest
+  // free one away from the edge (v14), and only if there's none of those, the lowest free one anywhere.
   Game.prototype.chooseStartTile = function () {
     let lowestFree = null;
+    let lowestAwayFromEdge = null;
     for (const tile of Scenery.lowestFirst(this.flatTiles)) {
       if (!this.isTakenOrTarget(tile.x, tile.z)) {
         if (lowestFree === null) lowestFree = tile;
         const awayFromEdge = !Scenery.isNearEdge(tile, this.terrain.tileCount, START_EDGE_MARGIN);
+        if (awayFromEdge && lowestAwayFromEdge === null) lowestAwayFromEdge = tile;
         if (awayFromEdge && this.canSeeHigherGround(tile)) return tile;
       }
     }
-    return lowestFree;
+    return lowestAwayFromEdge || lowestFree;
   };
 
   // ---------------------------------------------------------------------------
@@ -379,6 +401,9 @@
     top.absorbed = true;
     this.emit("remove", { thing: top, fade: becomes === null });
     if (becomes !== null) this.addThing(becomes, x, z, top.facing);
+
+    // The last watcher gone, with the player already on the top square: that wins
+    if (Guardian.isWatcher(top.kind)) this.winIfDone();
     return true;
   };
 
@@ -494,8 +519,10 @@
     const top = this.topOn(x, z);
     if (!Scenery.canStackOn(top ? top.kind : null)) return no("Can't stack on a tree or robot");
 
-    // The player must be able to see the top it would stand on, and have the energy
-    if (!this.playerCanSee(vec(point.x, point.y + AIM_ABOVE_SURFACE, point.z), {})) return no("You can't see the top of that square");
+    // The player must be able to see the top it would stand on, or some of the square's ground: a pile of rocks
+    // taller than their eyes hides its own top, but they can still build on it (Steve, 2026-12-18)
+    const seesTop = this.playerCanSee(vec(point.x, point.y + AIM_ABOVE_SURFACE, point.z), {});
+    if (!seesTop && !this.playerSeesGroundOf(x, z)) return no("You can't see that square");
     if (!Energy.canAfford(this.player.energy, kind)) return no("Not enough energy");
 
     // Pay for it and make it; a new robot turns to face its maker
@@ -508,7 +535,8 @@
   };
 
   // Moves the player into a robot they can see. pointedAt = true when the reticle is on the robot itself: then it's
-  // in sight for certain, however high its pile of rocks; otherwise some part of it must be in sight.
+  // in sight for certain, however high its pile of rocks; otherwise some part of it, or of its square's ground,
+  // must be in sight (a robot they could build there, they can move into).
   Game.prototype.transfer = function (robot, pointedAt) {
     const refused = this.refusal();
     if (refused) return refused;
@@ -516,7 +544,8 @@
     // It must be a free robot the player can see
     if (!robot || robot.absorbed || robot.kind !== "robot") return no("You can only move into a robot");
     if (robot.owned) return no("You're already in that robot");
-    if (!pointedAt && !this.playerSeesRobot(robot)) return no("You can't see it from here");
+    const inSight = pointedAt || this.playerSeesRobot(robot) || this.playerSeesGroundOf(robot.x, robot.z);
+    if (!inSight) return no("You can't see it from here");
 
     // Move in, looking back at the body left behind
     const oldBody = this.player.body;
@@ -525,14 +554,38 @@
     this.enterBody(robot, lookBackAt);
     this.emit("sound", { name: "beam" });
 
-    // A robot on the target square: the player has reached the top
-    if (robot.x === this.target.x && robot.z === this.target.z) this.win();
+    // A robot on the target square: the player has reached the top, which wins once every watcher is absorbed
+    if (this.isOnTarget()) {
+      const left = this.watchersLeft();
+      if (left > 0) this.emit("message", { text: "Absorb every watcher to win: " + left + " left" });
+      this.winIfDone();
+    }
     return YES;
   };
 
   // ---------------------------------------------------------------------------
   // Winning and losing
   // ---------------------------------------------------------------------------
+
+  // True if the player's robot stands on the top square
+  Game.prototype.isOnTarget = function () {
+    const body = this.player.body;
+    return !!body && body.x === this.target.x && body.z === this.target.z;
+  };
+
+  // How many watchers (the Guardian and the guards) are still there
+  Game.prototype.watchersLeft = function () {
+    return this.watchers.filter(function (watcher) { return !isGone(watcher); }).length;
+  };
+
+  // Wins the level if the player is on the top square and every watcher has been absorbed (Steve, 2026-12-18:
+  // "you have to absorb all guards and guardians"); only once per level
+  Game.prototype.winIfDone = function () {
+    if (this.wonLevel || this.player.dead) return;
+    if (!this.isOnTarget() || this.watchersLeft() > 0) return;
+    this.wonLevel = true;
+    this.win();
+  };
 
   // The player reached the target: fireworks and a quick power-up tune, then the next level (or the end of the game after the last)
   Game.prototype.win = function () {
@@ -551,7 +604,7 @@
   Game.prototype.absorbPlayer = function () {
     this.stopAbsorb();
     this.player.dead = true;
-    this.setWatched(false, null);
+    this.setWatched(false);
     if (this.player.body) this.player.body.owned = false;
     this.emit("dead", {});
     this.changeLevelAfter(LOSE_PAUSE, this.number);
@@ -591,21 +644,19 @@
     return watcher.thing.absorbed;
   }
 
-  // Sets whether the player is watched, and by whom, telling the screen when it changes
-  Game.prototype.setWatched = function (watched, who) {
+  // Sets whether the player is watched, telling the screen when it changes
+  Game.prototype.setWatched = function (watched) {
     const player = this.player;
-    if (player.watched === watched && player.watchedBy === who) return;
+    if (player.watched === watched) return;
     player.watched = watched;
-    player.watchedBy = who;
-    this.emit("watched", { watched: watched, who: who });
+    this.emit("watched", { watched: watched });
   };
 
   // Records whether one watcher sees the player now, and updates the warning from every watcher
   Game.prototype.setSeenPlayer = function (watcher, seen) {
     watcher.seesPlayer = seen && !this.player.dead;
-    const kinds = this.watchers.filter(function (w) { return w.seesPlayer; }).map(function (w) { return w.thing.kind; });
-    if (kinds.length > 0) this.setWatched(true, Guardian.watcherName(kinds));
-    else this.setWatched(false, null);
+    const anyoneSees = this.watchers.some(function (w) { return w.seesPlayer; });
+    this.setWatched(anyoneSees);
   };
 
   // Marks every bit of landscape this watcher can see, and unmarks the rest
@@ -733,7 +784,7 @@
       watcher.phase = "drain";
       watcher.seen = seen;
       watcher.until = this.time + Guardian.DRAIN_SECONDS;
-    } else if (Guardian.shouldTurn(this.time - watcher.lastTurn, hasWork)) {
+    } else if (Guardian.shouldTurn(this.time - watcher.lastTurn, hasWork, this.level.turnSeconds)) {
       this.emit("sound", { name: "grind" });
       watcher.phase = "turn";
       watcher.turnFrom = watcher.thing.facing;
@@ -783,11 +834,12 @@
     const level = Levels.get(number);
     const size = Geometry.LANDSCAPE_SIZE;
     this.number = number;
+    this.level = level;
     this.pending = null;
     this.setPaused(false);
 
     // The landscape: heights on the tile corners (one more corner than tiles along each side)
-    const cornerHeights = Landscape.generate(size + 1, level.maxHeight, level.seed);
+    const cornerHeights = Landscape.forLevel(size + 1, level.maxHeight, level.seed, level.shape);
     this.terrain = Geometry.makeTerrain(cornerHeights, size);
     this.flatTiles = Landscape.flatTiles(cornerHeights, size, 0, 0);
     this.stacks = {};
@@ -801,15 +853,16 @@
     this.middle = Geometry.cornerPoint(cornerHeights, middleCorner, middleCorner);
     this.horizonRadius = size * Geometry.TILE_SIZE * HORIZON_DISTANCE;
 
-    // A fresh player, not yet in a body
-    this.player = { energy: Energy.START, dead: false, watched: false, watchedBy: null, body: null, eye: null, drain: null };
+    // A fresh player, not yet in a body, and not yet won
+    this.wonLevel = false;
+    this.player = { energy: Energy.START, dead: false, watched: false, body: null, eye: null, drain: null };
 
     // The screen clears away the last level and draws this landscape
     this.emit("levelStart", { number: number });
 
     // The guards' squares: high, spread out, away from the Guardian
     const candidates = Landscape.flatTiles(cornerHeights, size, top.x, top.z);
-    const guardSquares = Levels.guardSquares(candidates, size, top.x, top.z, level.guards);
+    const guardSquares = Levels.spreadGuardSquares(candidates, size, top.x, top.z, level.guards, top.height);
 
     // Trees on a share of the other flat squares, the same way every time for this level
     const freeTiles = candidates.filter(function (tile) {
@@ -829,13 +882,13 @@
     this.enterBody(body, this.middle);
     this.startTile = startTile;
 
-    // The watchers, the Guardian first: each turns his own way; their first turns are spread over the 30 seconds;
+    // The watchers, the Guardian first: each turns his own way; their first turns are spread over the level's turn time;
     // they all start facing away from the player
     const watcherThings = [this.topOn(top.x, top.z)].concat(guardSquares.map(function (square) {
       return this.topOn(square.x, square.z);
     }, this));
     watcherThings.forEach(function (thing, index) {
-      const headStart = Guardian.TURN_SECONDS * index / watcherThings.length;
+      const headStart = level.turnSeconds * index / watcherThings.length;
       thing.facing = Guardian.facingAwayFrom(body.foot.x - thing.foot.x, body.foot.z - thing.foot.z);
       this.watchers.push({
         id: index + 1,
@@ -872,6 +925,9 @@
     if (this.paused || !this.terrain) return;
     this.time += seconds;
     this.updateAbsorbing();
+
+    // On the tutorial the Guardian is asleep: he never looks, turns or drains
+    if (this.level.tutorial) return;
     for (const watcher of this.watchers) this.updateWatcher(watcher);
   };
 

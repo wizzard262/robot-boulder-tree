@@ -2,6 +2,10 @@
 
 - Steve's game, ported from the Roblox version (`C:\DEV\SentinelRoblox`, live on Roblox as Robot_Boulder_Tree) to plain JavaScript in the browser, 2026-12-06
 - Our own game in the style of the C64 classic *The Sentinel*: climb a tiled landscape by absorbing energy without being seen by the watchers. Own name, look and levels; mechanics only
+- **Since v18 (2026-12-30) this is the same game as the phone version** (repo `robot-boulder-tree-mobile`, called Climb Unseen there), with the same version number. How every rule, level and control works, and why: that repo's `CLAUDE.md`
+  - Only two things differ: the name (title and heading in `index.html`) and where the best level is saved (`SAVE_KEY` in `js/game.js`, and its test)
+  - To bring over a later phone change: copy `index.html`, `css`, `js`, `sounds`, the tests (not `store.test.js`), `tests/fixtures` and the tools listed below, then put those two things back
+  - Change the phone version first, then copy; don't change the game only here
 - After every prompt about the game, add a short summary of it to [PROMPTS.md](PROMPTS.md) (spelling fixed), with any assumptions made
 - After each change, save numbered screenshots in `screenshots/` with `node tools/shot.js <number>` (visible browser; borrows Playwright from `..\harrier-carrier-playwright-tests`; plays a few moves, prints page errors; the window stays open, add `--close` to shut it)
 - The moving-into-a-robot sound (`sounds/beam.wav`, v2) is a sparkling sci-fi shimmer made by `python tools/make-beam.py` (numpy; the same file as the phone version); the other sounds are still the Roblox game's
@@ -9,20 +13,19 @@
   - Home page: one half each for the Roblox and browser games (1272x900), side by side with a comic zigzag between them; the website keeps webp copies (1272 and 764 wide) in `assets/robot_boulder_tree_*_half*.webp`
   - Portfolio: a wide Roblox banner (2400x900); webp copies (2400 and 1440 wide) in `assets/robot_boulder_tree_banner*.webp`
   - The Roblox pictures are this game's level 1 drawn the way Roblox shows it (first person on a rock tower, painted cloudy sky, brighter light, haze); the browser half is a view from behind the Guardian
+  - ⚠️ Since v18 level 1 is the tutorial, a different landscape, so a remake would not match the old pictures until the tool is changed
   - After a remake, bump `?v=` on those image links in the website's `index.html` and `portfolio.html`
-- The version (`Version.NUMBER` in `js/rules.js`, shown bottom right, and `?v=` on every script link in `index.html`) goes up by 1 with each change that goes live. Browser v1 = Roblox v3 (separate numbering)
+- The version (`Version.NUMBER` in `js/rules.js`, shown bottom right, and `?v=` on every script link in `index.html`) is the phone version's number since v18 (it jumped from 4)
 
 ## Tests
 
-- `node tests/rules.test.js` (energy, stacking, watchers' rules, levels, pause clock, saved progress, shapes)
-- `node tests/landscape.test.js` (landscape rules, and **every level checked against the Roblox game's own numbers** in `tests/fixtures/roblox-levels.json`: corner heights, target, guards, trees; made by running the Roblox modules in Lune)
-- `node tests/aim.test.js` (a moved aim or a still one)
-- `node tests/game.test.js` (sight lines, absorbing, making, moving, the watchers draining, hatching, cover, turning, pause, winning, level picker)
+- `node tests/<name>.test.js` for `rules`, `landscape`, `levels`, `players`, `touch`, `overview`, `aim` and `game`: the same as the phone version's, what each checks is in its `CLAUDE.md`
+- Tools, also the same: `tools/shot.js` (mouse), `tools/phone-shot.js` (touch), `check-levels.js`, `play-levels.js`, `step-check.js`, `find-level.js`
 - Add words to run only matching tests: `node tests/game.test.js "absorb"`
 
 ## Layout
 
-Plain JavaScript, classic scripts loaded in order (no modules, no `fetch`), so it runs straight from the file; three.js r128 from cdnjs.
+Plain JavaScript, classic scripts loaded in order (no modules, no `fetch`), so it runs straight from the file; three.js r128 is a local copy (`js/three.min.js`).
 
 | File | What |
 |---|---|
@@ -35,6 +38,8 @@ Plain JavaScript, classic scripts loaded in order (no modules, no `fetch`), so i
 | `js/aim.js` | Whether the player moved their aim, or the thing under it just changed shape |
 | `js/sun-image.js` | The sun's picture |
 | `js/sound.js` | The WAV sounds in `sounds/`: the Roblox game's own, plus the beam and win sounds made here |
+| `js/touch.js` | The touch controls' sums (they switch on only for a touch screen) |
+| `js/overview.js` | The camera going round a level before it starts |
 | `js/main.js` | The screen (port of `PlayerView.client.luau`): camera, reticle, menus, level picker, pause, input |
 
 ## Rules changed on v3 (2026-12-15, the same in the phone and computer versions; Roblox still has the old ones)
@@ -62,4 +67,4 @@ Plain JavaScript, classic scripts loaded in order (no modules, no `fetch`), so i
 ## Next
 
 - Steve plays it and says what to change
-- Ideas carried over from Roblox: proper 2-player, polish, touch controls for phones; VR (WebXR) was the original browser idea
+- Ideas carried over from Roblox: proper 2-player, polish; VR (WebXR) was the original browser idea
