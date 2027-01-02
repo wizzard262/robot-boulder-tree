@@ -45,3 +45,10 @@ Each of Steve's prompts about the browser version, in short, and what was done.
 - Steve: bring the computer version of Robot Boulder Tree up to the same as mobile
 - Built (v18, was v4): the phone version's game copied across whole: 50 levels with a tutorial and shaped landscapes, 15 energy to start, every watcher to be absorbed, ledges, forgiving aim, building on tall piles, three sets of colours, a look round each level before it starts, Change level on pause
 - Assumptions: the name stays Robot Boulder Tree; the version number now matches the phone's; touch controls came too (only on a touch screen); the best level already saved is kept, though its landscape is a new one
+
+## 7. A count of watchers, and a clean restart (2027-01-02)
+
+- Steve: a counter at the top, like the trees: a little icon for each watcher on the level, and each one absorbed gets a red cross through it
+- Steve: if you are being watched, pause and choose the same level again, it restarts with the watcher still seeing you
+- Changed (v19, the same as the phone version): the row of watcher icons; starting a level now clears the warning and the buzz. The new player was unseen, but the screen was never told
+- Assumptions: the crosses fill from the left, whichever watcher went; on a small phone the icons go on a row under the trees
